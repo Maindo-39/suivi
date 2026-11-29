@@ -478,6 +478,9 @@
   body.mode-bout .note-all{display:block}
   /* 30/11 : l'onglet Ads montre les pubs de la boutique choisie (Amysiaa), rien de Saint Muse */
   body:not(.mode-bout) #sec-bout-ads{display:none}
+  #sec-cal2{display:none}
+  .ads-per-lib{font-size:12px;font-weight:700;color:var(--doux);text-transform:uppercase;letter-spacing:.04em;margin:4px 4px 8px}
+  .ads-per-lib span{color:var(--tres-doux);font-weight:600;text-transform:none;letter-spacing:0}
   body.mode-bout #page-ads > :not(#sec-bout-ads){display:none}
   .cs-h2{margin:4px 4px 12px}
   .ba-ctl{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
@@ -503,7 +506,7 @@
   .ba-chip.ok{background:var(--vert-fond);color:var(--vert)}.ba-chip.non{background:var(--rouge-fond);color:var(--rouge)}.ba-chip.moyen{background:var(--orange-fond);color:var(--orange)}
   .ba-src{font-size:11.5px;color:var(--tres-doux);margin-top:10px;line-height:1.45}
   #voir-fond-m{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);overflow-y:auto;padding:14px 8px 40px}
-  #voir-fond-m .pm{max-width:380px;margin:0 auto;background:var(--carte);border-radius:18px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:8px}
+  #voir-fond-m .pm{max-width:380px;margin:0 auto;background:linear-gradient(var(--carte2),var(--carte2)),var(--fond);border-radius:18px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:8px}
   #voir-fond-m .pm-tete{display:flex;gap:6px;width:100%;align-items:center}
   #voir-fond-m .pm-tete .chips{flex:1;margin:0}
   #voir-fond-m .pm-x{border:0;background:var(--grille);color:var(--texte);width:34px;height:34px;border-radius:50%;font-size:16px;flex:0 0 auto}
@@ -706,7 +709,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v57";
+const VERSION = "v58";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -747,6 +750,7 @@ const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
               "août", "septembre", "octobre", "novembre", "décembre"];
 
 let OUVERTURE = true;   // première ouverture (ou retour après une longue pause) → To-do + aujourd'hui
+let ADP = perNouveau();   // 30/11 : la période de la page Ads (Saint Muse)
 let D = null, PERIODE = 1, SEL_A = null, SEL_B = null, SEL_ADS = null, SEL_ADS_B = null, CAL_AN = null, CAL_MOIS = null;
 
 const PERIODES = [
@@ -865,7 +869,9 @@ function rendre() {
   const a = agreger(dates);
   const p = agreger(fenetre(PERIODE, 1));
   // la page Ads suit SON calendrier (un jour, ou une période début → fin) ; Compta jamais
-  const datesAds = SEL_ADS ? (SEL_ADS_B ? toutesLesDates().filter(d => d >= SEL_ADS && d <= SEL_ADS_B) : [SEL_ADS]) : dates;
+  // 30/11 : la page Ads suit SES boutons (Aujourd'hui / 3 jours / 7 jours / 📅 dates en pop-up) — plus de
+  // gros calendrier toujours affiché ni la barre de périodes du haut (« pas un calendrier balèze »)
+  const datesAds = perDates(ADP);
   const c = classe(a);
   // La journée de Chicago en cours (démarre à 13 h, heure de Bangkok) n'a pas de verdict :
   // le matin à Bangkok elle est encore vide, et « juste à l'équilibre » sur des zéros trompe.
@@ -918,7 +924,8 @@ function rendre() {
 
   rendreGraph(dates);
   rendreCalendrier();
-  rendreMeta(a, datesAds);
+  rendreMeta(agreger(datesAds), datesAds);
+  rendreAdsPer();
   rendreAds(datesAds);
   rendrePays(datesAds);
   rendreProduits(datesAds);
@@ -1833,6 +1840,117 @@ function caisseRendre(w, refaire) {
   const j0 = w.querySelector("[data-csj0]"); if (j0) j0.onclick = () => { csRemettreAujourdhui(); refaire(); };
   w.querySelectorAll("[data-csd]").forEach(d => d.addEventListener("toggle", () => { CS.ouv[d.dataset.csd] = d.open; }));
 }
+/* ═══ Le CHOIX DE PÉRIODE des Ads (30/11) — web ET mobile, toutes les boutiques (Saint Muse, Amysiaa…).
+   Retour propriétaire : « pas un calendrier toujours là, balèze » → des boutons Aujourd'hui / 3 jours /
+   7 jours, et « 📅 Choisir les dates » qui ouvre un calendrier en POP-UP : un jour, ou une période en
+   deux appuis. État : { per: 1 | 3 | 7 | "cal", a, b } — journées de Houston, comme le reste. ═══ */
+const PER_BOUTONS = [[1, "Aujourd'hui"], [3, "3 jours"], [7, "7 jours"]];
+function perNouveau() { return { per: 1, a: null, b: null }; }
+function perDates(st) {
+  const t = toutesLesDates(); if (!t.length) return [];
+  if (st.per === "cal" && st.a) { const f = st.b || st.a; return t.filter(d => d >= st.a && d <= f); }
+  return t.slice(-(+st.per || 1));
+}
+const perJJMM = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+function perLib(st) {
+  if (st.per === "cal" && st.a) return st.b && st.b !== st.a ? "du " + perJJMM(st.a) + " au " + perJJMM(st.b) : "le " + perJJMM(st.a);
+  return { 1: "aujourd'hui", 3: "3 derniers jours", 7: "7 derniers jours" }[st.per] || "aujourd'hui";
+}
+function perBarre(st) {
+  perStyle();
+  const cal = st.per === "cal" && st.a;
+  return `<div class="per-barre">${PER_BOUTONS.map(([v, l]) => `<button data-perb="${v}" class="${st.per === v ? "actif" : ""}">${l}</button>`).join("")}
+    <button data-perb="cal" class="per-cal ${cal ? "actif" : ""}" title="Choisir un jour ou une période">📅 ${cal
+      ? (st.b && st.b !== st.a ? perJJMM(st.a) + " → " + perJJMM(st.b) : perJJMM(st.a))
+      : `<span class="lg">Choisir les dates</span><span class="ct">Dates</span>`}</button></div>`;
+}
+function perBrancher(racine, st, refaire) {
+  if (!racine) return;
+  racine.querySelectorAll("[data-perb]").forEach(b => b.onclick = () => {
+    if (b.dataset.perb === "cal") perPopup(st, refaire);
+    else { st.per = +b.dataset.perb; st.a = st.b = null; refaire(); }
+  });
+}
+/* Le calendrier en pop-up : 1er appui = le 1er jour (il s'allume), 2e appui = le dernier jour → appliqué ;
+   « Seulement ce jour » pour un seul jour. Échap, ✕ ou un appui à côté = fermer sans rien changer. */
+function perPopup(st, refaire) {
+  perStyle();
+  const t = toutesLesDates(); if (!t.length) return;
+  const auj = t[t.length - 1], prem = t[0];
+  const P = { ym: (st.per === "cal" && st.a ? st.a : auj).slice(0, 7), att: null };
+  let fond = document.getElementById("per-fond");
+  if (fond) fond.remove();
+  fond = document.createElement("div"); fond.id = "per-fond"; document.body.appendChild(fond);
+  const fermer = () => { fond.remove(); document.removeEventListener("keydown", esc); };
+  const esc = e => { if (e.key === "Escape") fermer(); };
+  document.addEventListener("keydown", esc);
+  fond.onclick = e => { if (e.target === fond) fermer(); };
+  const appliquer = (a, b) => { st.per = "cal"; st.a = a; st.b = b && b !== a ? b : null; fermer(); refaire(); };
+  const dessiner = () => {
+    const an = +P.ym.slice(0, 4), mo = +P.ym.slice(5, 7) - 1;
+    const sa = P.att || (st.per === "cal" ? st.a : null), sb = P.att ? null : (st.per === "cal" ? (st.b || st.a) : null);
+    let cases = ["L", "M", "M", "J", "V", "S", "D"].map(j => `<div class="per-js">${j}</div>`).join("")
+      + `<div></div>`.repeat((new Date(Date.UTC(an, mo, 1)).getUTCDay() + 6) % 7);
+    for (let d = 1, nb = new Date(Date.UTC(an, mo + 1, 0)).getUTCDate(); d <= nb; d++) {
+      const iso = P.ym + "-" + String(d).padStart(2, "0"), off = iso > auj || iso < prem;
+      const cl = (iso === auj ? " ajd" : "") + (sa && (iso === sa || iso === sb) ? " sel" : sa && sb && iso > sa && iso < sb ? " dans" : "")
+        + (P.att === iso ? " att" : "");
+      cases += off ? `<div class="per-c off">${d}</div>` : `<button class="per-c${cl}" data-pj="${iso}">${d}</button>`;
+    }
+    fond.innerHTML = `<div class="per-pop" role="dialog" aria-label="Choisir les dates">
+        <div class="per-tete"><b>Choisir les dates</b><button class="per-x" data-px aria-label="Fermer">✕</button></div>
+        <div class="per-mois"><button data-pm="-1" ${P.ym <= prem.slice(0, 7) ? "disabled" : ""} aria-label="Mois précédent">‹</button>
+          <b>${MOIS[mo]} ${an}</b><button data-pm="1" ${P.ym >= auj.slice(0, 7) ? "disabled" : ""} aria-label="Mois suivant">›</button></div>
+        <div class="per-grille">${cases}</div>
+        <div class="per-indic">${P.att ? `<b>1er jour : ${perJJMM(P.att)}.</b> Touche le dernier jour de la période.` : "Touche un jour. Puis un 2e jour pour une période."}</div>
+        ${P.att ? `<button class="per-ok" data-pseul>Seulement le ${perJJMM(P.att)}</button>` : ""}
+      </div>`;
+    fond.querySelector("[data-px]").onclick = fermer;
+    fond.querySelectorAll("[data-pm]").forEach(b => b.onclick = () => {
+      const d = new Date(P.ym + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + +b.dataset.pm); P.ym = d.toISOString().slice(0, 7); dessiner(); });
+    fond.querySelectorAll("[data-pj]").forEach(b => b.onclick = () => {
+      const iso = b.dataset.pj;
+      if (!P.att) { P.att = iso; dessiner(); return; }
+      const [x, y] = iso < P.att ? [iso, P.att] : [P.att, iso];
+      appliquer(x, y);
+    });
+    const seul = fond.querySelector("[data-pseul]"); if (seul) seul.onclick = () => appliquer(P.att, null);
+  };
+  dessiner();
+}
+function perStyle() {
+  if (document.getElementById("per-style")) return;
+  const s = document.createElement("style"); s.id = "per-style";
+  s.textContent = `
+  .per-barre{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+  .per-barre button{background:var(--carte);border:1px solid var(--bord);color:var(--doux);border-radius:999px;padding:7px 14px;
+    font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .per-barre button.actif{background:var(--accent);border-color:var(--accent);color:var(--sur-accent)}
+  .per-barre .per-cal{border-style:dashed}.per-barre .per-cal.actif{border-style:solid}
+  .per-barre .ct{display:none}
+  @media (max-width:560px){.per-barre button{padding:7px 11px}.per-barre .lg{display:none}.per-barre .ct{display:inline}}
+  #per-fond{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    display:flex;align-items:center;justify-content:center;padding:16px}
+  .per-pop{width:100%;max-width:360px;background:linear-gradient(var(--carte2),var(--carte2)),var(--fond);border:1px solid var(--bord);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.25);padding:16px}
+  .per-tete{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.per-tete b{font-size:16px}
+  .per-x{border:0;background:var(--grille);color:var(--texte);width:32px;height:32px;border-radius:50%;font-size:15px;cursor:pointer}
+  .per-mois{display:flex;align-items:center;justify-content:space-between;margin:4px 0 8px}
+  .per-mois b{text-transform:capitalize;font-size:15px}
+  .per-mois button{border:1px solid var(--bord);background:none;color:var(--texte);width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer}
+  .per-mois button:disabled{opacity:.3;cursor:default}
+  .per-grille{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+  .per-js{font-size:11px;color:var(--tres-doux);text-align:center;padding:2px 0}
+  .per-c{aspect-ratio:1;border:1px solid transparent;background:none;border-radius:10px;font:inherit;font-size:14px;color:var(--texte);cursor:pointer;
+    display:grid;place-items:center;min-width:0}
+  .per-c.off{color:var(--tres-doux);opacity:.4;cursor:default}
+  .per-c.ajd{border-color:var(--accent-bord)}
+  .per-c.dans{background:var(--accent-fond)}
+  .per-c.sel{background:var(--accent);color:var(--sur-accent)}
+  .per-c.att{background:none;color:var(--accent);border:2px dashed var(--accent);font-weight:800}
+  .per-indic{font-size:12.5px;color:var(--doux);margin-top:10px;line-height:1.4}
+  .per-ok{margin-top:10px;width:100%;border:0;background:var(--accent);color:var(--sur-accent);border-radius:12px;padding:10px;font:inherit;font-weight:700;cursor:pointer}`;
+  document.head.appendChild(s);
+}
 /* >>> BOUTIQUES CALCUL */
 /* 26/11 (retour propriétaire : « je veux un calendrier, cliquer un jour et voir ce que j'ai fait
    ce jour-là, en tout puis par boutique ») : la vue All = un CALENDRIER du mois (lundi en
@@ -2047,8 +2165,7 @@ function rendreBoutiqueSeule() {
    le même que Rise Studio (dépense, impressions et clics = l'API du canal ; ajouts au panier = NOTRE
    tracking Shopify ; commandes et CA = les commandes Shopify au dernier clic, ou au premier clic).
    Un appui sur une pub Meta (▶) = l'aperçu officiel, comme sur Facebook. */
-let BA = { per: 1, canal: "tous", attr: "dernier", ouv: {} };
-const BA_PER = [[1, "Aujourd'hui"], [2, "Hier"], [7, "7 j"], [30, "30 j"]];
+let BA = { ps: perNouveau(), canal: "tous", attr: "dernier", ouv: {} };
 function baStatut(st, ss) {
   const s = String(ss || st || "").toUpperCase(); if (!s) return "";
   const m = { RUNNING: ["en ligne", "ok"], ACTIVE: ["en ligne", "ok"], APPROVED: ["en ligne", "ok"], PENDING: ["en revue", "moyen"],
@@ -2065,7 +2182,7 @@ function rendreAdsBout() {
   const T = D.triplefree, B = ((T && T.liste) || []).find(x => x.id === BOUT_SEL);
   if (!T || !B) { $("#ba-lib").textContent = ""; w.innerHTML = `<div class="vide-msg">Aucun compte pub relié à ${echap(nom)} pour l'instant — rien d'inventé.</div>`; return; }
   const t = toutesLesDates(), auj = t[t.length - 1];
-  const dates = BA.per === 2 ? [plusJours(auj, -1)] : t.slice(-BA.per);
+  const dates = perDates(BA.ps);
   const R = tfCalcul(B.id, dates, BA.canal, T);
   if (!R) { w.innerHTML = `<div class="vide-msg">Pas encore servi par le robot — rien d'inventé.</div>`; return; }
   const prem = BA.attr === "premier", V = x => prem ? x.vF : x.v, CA = x => prem ? x.caF : x.ca;
@@ -2073,7 +2190,7 @@ function rendreAdsBout() {
   const pct = (a, b) => b ? (a / b * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %" : "—";
   const div = (a, b) => b && a ? eur2(a / b) : "—";
   const roas = x => x.sp ? num(CA(x) / x.sp) : "—";
-  $("#ba-lib").textContent = BA_PER.find(p => p[0] === BA.per)[1].toLowerCase() + " · " + (prem ? "premier clic" : "dernier clic");
+  $("#ba-lib").textContent = perLib(BA.ps) + " · " + (prem ? "premier clic" : "dernier clic");
   const canauxB = Object.keys(B.canaux || {});
   const seg = (k, liste, cur) => `<div class="chips">${liste.map(([v, l]) => `<button data-ba${k}="${v}" class="${String(cur) === String(v) ? "actif" : ""}">${echap(l)}</button>`).join("")}</div>`;
   const alertes = canauxB.map(c => { const e = B.canaux[c] || {}, nm = TF_NOMS_CANAUX[c] || c;
@@ -2103,7 +2220,7 @@ function rendreAdsBout() {
         return `<div class="ba-ad${voir ? " voir" : ""}" ${voir ? `data-baap="${echap(x.ad)}"` : ""}><div class="h">${voir ? '<i class="oeil">▶</i>' : ""}<b>${echap(x.nom)}</b>${baStatut(x.st, x.ss)}</div>${met(x)}</div>`;
       }).join("")}</details>`).join("");
   const NA = R.NA, naCa = prem ? NA.caF : NA.ca, naV = prem ? NA.vF : NA.v;
-  w.innerHTML = `<div class="ba-ctl">${seg("p", BA_PER, BA.per)}${seg("c", [["tous", "All"], ...canauxB.map(c => [c, TF_NOMS_CANAUX[c] || c])], BA.canal)}
+  w.innerHTML = `<div class="ba-ctl">${perBarre(BA.ps)}${seg("c", [["tous", "All"], ...canauxB.map(c => [c, TF_NOMS_CANAUX[c] || c])], BA.canal)}
       ${seg("a", [["dernier", "Dernier clic"], ["premier", "Premier clic"]], BA.attr)}</div>
     ${alertes}${tuiles}
     ${campsH || `<div class="vide-msg">Aucune campagne active ni dépense sur cette période.</div>`}
@@ -2111,7 +2228,7 @@ function rendreAdsBout() {
       Dépense, impressions, clics : l'API ${echap(canauxB.map(c => TF_NOMS_CANAUX[c] || c).join(" + "))} (lecture seule, ~10 min) ·
       ajouts au panier : analytics Shopify (jamais le chiffre de la plateforme) · ventes : commandes Shopify, ${prem ? "premier" : "dernier"} clic ·
       journées de Houston. Appuie sur une pub Meta (▶) pour la voir comme sur Facebook.</div>`;
-  w.querySelectorAll("[data-bap]").forEach(b => b.onclick = () => { BA.per = +b.dataset.bap; rendreAdsBout(); });
+  perBrancher(w, BA.ps, rendreAdsBout);
   w.querySelectorAll("[data-bac]").forEach(b => b.onclick = () => { BA.canal = b.dataset.bac; rendreAdsBout(); });
   w.querySelectorAll("[data-baa]").forEach(b => b.onclick = () => { BA.attr = b.dataset.baa; rendreAdsBout(); });
   w.querySelectorAll("[data-bak]").forEach(d => d.addEventListener("toggle", () => { BA.ouv[d.dataset.bak] = d.open; }));
@@ -2140,6 +2257,11 @@ async function voirPubMetaM(ad, fmt) {
     if (zone()) zone().outerHTML = `<iframe src="${echap(a.src)}" width="${Math.min(+a.w || 335, 360)}" height="${Math.max(+a.h || 0, hMin)}"
       allow="autoplay; encrypted-media; fullscreen" referrerpolicy="no-referrer"></iframe><div class="ba-src" style="text-align:center">${echap(a.nom || "")} · aperçu officiel Meta</div>`;
   } catch (e) { if (zone()) zone().textContent = "Aperçu indisponible : " + e.message; }
+}
+function rendreAdsPer() {
+  const w = $("#ads-per"); if (!w || !D) return;
+  w.innerHTML = `<div class="ads-per-lib">Ads <span>· ${echap(perLib(ADP))}</span></div>${perBarre(ADP)}`;
+  perBrancher(w, ADP, rendre);
 }
 function rendreCaisseM() { caisseRendre($("#cs-wrap"), rendreCaisseM); }
 
@@ -2648,7 +2770,7 @@ async function entrer(jeton, mdp, silencieux) {
     localStorage.setItem("m", mdp);
     $("#connexion").classList.add("cache");
     $("#tableau").classList.remove("cache");
-    if (OUVERTURE) { PERIODE = 1; SEL_ADS = null; SEL_ADS_B = null; csRemettreAujourdhui(); BA.per = 1; }   // Compta et Ads s'ouvrent sur aujourd'hui
+    if (OUVERTURE) { PERIODE = 1; SEL_ADS = null; SEL_ADS_B = null; csRemettreAujourdhui(); ADP = perNouveau(); BA.ps = perNouveau(); }   // Compta et Ads s'ouvrent sur aujourd'hui
     SEL_A = null; SEL_B = null; CAL_AN = null; CAL_MOIS = null;
     construirePeriodes(); rendreMaj(); rendre();
     if (OUVERTURE && window.ouvrirTodo) { OUVERTURE = false; ouvrirTodo(); }   // v43 : l'app s'ouvre sur le Tableau de bord (page 2)
@@ -2836,6 +2958,9 @@ function organiserPages() {
   [$("#alerte-remb"), $("#hero"), document.querySelector(".tuiles"), sec("bq"),
    sec("graph"), sec("cal"), sec("detail"), sec("abos")].forEach(el => { if (el) pc.appendChild(el); });
   [sec("cal2"), sec("meta"), sec("ads"), sec("pays"), sec("produits")].forEach(el => { if (el) pa.appendChild(el); });
+  // 30/11 : plus de calendrier toujours affiché dans Ads → les boutons de période (+ 📅 en pop-up) en haut
+  const sc2 = sec("cal2"); if (sc2) sc2.id = "sec-cal2";
+  if (!$("#ads-per")) { const ap = document.createElement("div"); ap.id = "ads-per"; pa.prepend(ap); }
   // 24/11 : la section « Toutes les boutiques » ne s'affiche que quand « 🌐 All » est choisi en haut
   const sb = sec("bq"); if (sb) sb.id = "sec-bq";
   // 27/11 : le tableau de bord d'une autre boutique (Romyrosia, Amysiaa) — une section de Compta
@@ -2855,12 +2980,21 @@ function organiserPages() {
     const i = Math.round(pages.scrollLeft / (pages.clientWidth || 1));
     btns.forEach((b, k) => b.classList.toggle("actif", k === i));
     // les périodes ne servent qu'à Compta et Ads — et pas à Compta en mode All (la vue a son propre « Ce mois / Mois dernier »)
-    // 30/11 : en ARRIVANT sur Caisse (7e page) → aujourd'hui et paiements repliés, à chaque fois
-    if (i === 6 && window._pageAvant !== 6 && D) { csRemettreAujourdhui(); rendreCaisseM(); }
+    // 30/11 : en ARRIVANT sur Ads ou sur Caisse → aujourd'hui (et paiements repliés), à chaque fois.
+    // Fait une fois le glissement TERMINÉ (redessiner en plein glissement fait rebondir l'écran).
+    if (i !== window._pageAvant) window._arrivee = (i === 0 || i === 6) ? i : null;
     window._pageAvant = i;
+    clearTimeout(window._arriveeT);
+    if (window._arrivee != null) window._arriveeT = setTimeout(() => {
+      const ici = Math.round(pages.scrollLeft / (pages.clientWidth || 1)), a = window._arrivee;
+      window._arrivee = null;
+      if (!D || ici !== a) return;
+      if (a === 6) { csRemettreAujourdhui(); rendreCaisseM(); }
+      if (a === 0) { ADP = perNouveau(); BA.ps = perNouveau(); rendreAdsPer(); rendre(); }
+    }, 220);
     const bout = document.body.classList.contains("mode-bout");
     // 30/11 : en mode boutique, Ads a son propre choix de période (sur la section) → pas la barre du haut
-    const sansPer = i > 1 || (i === 1 && (document.body.classList.contains("mode-all") || bout)) || (i === 0 && bout);
+    const sansPer = i !== 1 || document.body.classList.contains("mode-all") || bout;
     $("#periodes").classList.toggle("cache", sansPer);
     $("#semaine").classList.toggle("cache", sansPer);
   };
