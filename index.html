@@ -476,6 +476,39 @@
   body:not(.mode-bout) #sec-bout{display:none}
   body.mode-bout #page-compta > :not(#sec-bout){display:none}
   body.mode-bout .note-all{display:block}
+  /* 30/11 : l'onglet Ads montre les pubs de la boutique choisie (Amysiaa), rien de Saint Muse */
+  body:not(.mode-bout) #sec-bout-ads{display:none}
+  body.mode-bout #page-ads > :not(#sec-bout-ads){display:none}
+  .cs-h2{margin:4px 4px 12px}
+  .ba-ctl{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
+  .ba-alerte{font-size:12.5px;color:var(--doux);background:var(--orange-fond);border:1px solid var(--orange-bord);border-radius:12px;padding:8px 10px;margin:0 0 10px}
+  .ba-tuiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 14px}
+  .ba-t{background:var(--fond);border:1px solid var(--bord);border-radius:14px;padding:10px 12px;min-width:0}
+  .ba-t .l{font-size:11.5px;color:var(--doux)}.ba-t .v{font-size:19px;font-weight:800;margin-top:2px}
+  .ba-t .s{font-size:11px;color:var(--tres-doux);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ba-c{border:1px solid var(--bord);border-radius:16px;margin:0 0 10px;background:var(--fond);overflow:hidden}
+  .ba-c > summary{list-style:none;padding:12px;display:flex;gap:10px;align-items:center;cursor:pointer}
+  .ba-c > summary::-webkit-details-marker{display:none}
+  .ba-c > summary .t{flex:1;min-width:0}.ba-c > summary .t b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ba-c > summary .t small{font-size:12px;color:var(--doux)}
+  .ba-c > summary .fl{color:var(--tres-doux);transition:transform .2s;font-size:18px}
+  .ba-c[open] > summary .fl{transform:rotate(90deg)}
+  .ba-ad{border-top:1px solid var(--bord);padding:10px 12px;background:var(--carte)}
+  .ba-ad .h{display:flex;gap:8px;align-items:center;min-width:0}
+  .ba-ad .h b{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ba-ad.voir{cursor:pointer}.ba-ad .oeil{font-style:normal;color:var(--accent);font-size:12px}
+  .ba-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 8px;margin-top:8px}
+  .ba-g div{min-width:0}.ba-g small{display:block;font-size:10.5px;color:var(--tres-doux)}.ba-g b{font-size:13px;white-space:nowrap}
+  .ba-chip{font-size:10.5px;padding:1px 7px;border-radius:999px;background:var(--grille);color:var(--doux);white-space:nowrap;flex:0 0 auto}
+  .ba-chip.ok{background:var(--vert-fond);color:var(--vert)}.ba-chip.non{background:var(--rouge-fond);color:var(--rouge)}.ba-chip.moyen{background:var(--orange-fond);color:var(--orange)}
+  .ba-src{font-size:11.5px;color:var(--tres-doux);margin-top:10px;line-height:1.45}
+  #voir-fond-m{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);overflow-y:auto;padding:14px 8px 40px}
+  #voir-fond-m .pm{max-width:380px;margin:0 auto;background:var(--carte);border-radius:18px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:8px}
+  #voir-fond-m .pm-tete{display:flex;gap:6px;width:100%;align-items:center}
+  #voir-fond-m .pm-tete .chips{flex:1;margin:0}
+  #voir-fond-m .pm-x{border:0;background:var(--grille);color:var(--texte);width:34px;height:34px;border-radius:50%;font-size:16px;flex:0 0 auto}
+  #voir-fond-m iframe{border:0;border-radius:12px;max-width:100%;background:#fff}
+  #voir-fond-m .charge{padding:40px 10px;color:var(--doux);font-size:13px;text-align:center}
   .bqc-cal .case.bqc-c.act{background:var(--accent-fond);color:var(--accent)}
   .bqm-glob .ligne .nom small{white-space:normal}
   /* 26/11 : calendrier de la vue All — le bénéfice du jour (toutes boutiques) dans chaque case */
@@ -555,6 +588,7 @@
     <div class="page" id="page-todo"><div id="todo-wrap"></div></div>
     <div class="page" id="page-plan"><div id="plan-wrap"></div></div>
     <div class="page" id="page-analyse"><div id="an-wrap"></div></div>
+    <div class="page" id="page-caisse"><h2 class="cs-h2">Caisse <span>Amysiaa · chaque paiement</span></h2><div id="cs-wrap"></div></div>
   </div>
 
   <nav class="nav" id="nav"><div class="nav-in">
@@ -564,6 +598,7 @@
     <button data-p="3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="m8 12 3 3 5-6"/></svg>To-do</button>
     <button data-p="4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 2.5 4.5 5.5 4.5 9.5L12 21l-4.5-8.5C7.5 8.5 9 5.5 12 3z"/><circle cx="12" cy="10" r="1.6"/></svg>Objectif</button>
     <button data-p="5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M6 16v-5M11 16V7M16 16v-8M20 16V4"/></svg>Analyse</button>
+    <button data-p="6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 14.5h4"/></svg>Caisse</button>
   </div></nav>
   <div id="alerte-remb"></div>
 
@@ -671,7 +706,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v54";
+const VERSION = "v55";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -891,6 +926,8 @@ function rendre() {
   rendreAbos();
   rendreToutesBoutiques();
   rendreBoutiqueSeule();   // 27/11 : Romyrosia / Amysiaa (si choisie en haut)
+  rendreAdsBout();         // 30/11 : les pubs de la boutique choisie (onglet Ads)
+  rendreCaisseM();         // 30/11 : la Caisse d'Amysiaa (calcul + écran partagés avec Rise Studio)
   rendreRemb(dates);
   rendreSemaine();
   rendreAnalyse();
@@ -1386,6 +1423,360 @@ function aggBoutique(J, dates) {
   a.roas = a.pub ? a.ca / a.pub : 0;
   return a;
 }
+
+/* ═══ Triple Free (26/11) — le calcul par pub, PARTAGÉ depuis le 30/11 : Rise Studio (onglet Triple
+   Free) ET le mobile (onglet Ads quand Amysiaa est choisie : « je vois pas les ads d'Amysiaa »). ═══ */
+const TF_MED_PAYANTS = ["paid", "cpc", "ppc", "paidsocial", "paid_social", "paid-social", "ads", "ad", "sponsored", "social_paid"];
+const TF_NOMS_CANAUX = { pinterest: "Pinterest", facebook: "Meta", tiktok: "TikTok", google: "Google" };
+function tfCanalDe(src) {
+  const s = String(src || "").toLowerCase().trim();
+  if (!s) return "";
+  if (s.includes("pinterest") || s === "pin") return "pinterest";
+  if (["facebook", "fb", "ig", "instagram", "meta", "an", "msg"].includes(s) || s.includes("facebook") || s.includes("instagram")) return "facebook";
+  if (s.includes("tiktok")) return "tiktok";
+  if (s.includes("google") || s === "adwords") return "google";
+  return s.slice(0, 30);
+}
+/* Un clic → la pub qu'il désigne, ou null si ce n'est pas un clic pub (direct, organique…). */
+function tfClic(t) {
+  const canal = tfCanalDe(t.src);
+  if (!canal) return null;
+  const med = String(t.med || "").toLowerCase(), cont = String(t.cont || "");
+  const idPub = /^\d{6,}$/.test(cont) ? cont : "";
+  if (!TF_MED_PAYANTS.includes(med) && !idPub) return null;
+  return { canal, ad: idPub, campNom: String(t.camp || "") };
+}
+function tfCommandes(T, bid) {
+  return ((T.cmd || {})[bid] || []).map(r => ({ d: r[0], nom: r[1], ca: r[2] || 0,
+    l: { src: r[3], med: r[4], camp: r[5], term: r[6], cont: r[7] },
+    f: (r[8] || r[10] || r[12]) ? { src: r[8], med: r[9], camp: r[10], term: r[11], cont: r[12] } : null,
+    nclic: r[13] || 0, land: r[14] || "", ref: r[15] || "" }));
+}
+/* LE calcul. dates = les journées (Houston) ; canal = "tous" ou un canal.
+   Chaque commande tombe dans UNE ligne au dernier clic (une pub, ou « Non attribué »),
+   et dans UNE ligne au premier clic : les deux colonnes somment au même CA Shopify. */
+function tfCalcul(bid, dates, canal, T) {
+  // Rise Studio : le blob PC (D2) ; mobile : le blob principal (D.triplefree, 30/11)
+  T = T || (typeof D2 !== "undefined" && D2 && D2.triplefree) || (D && D.triplefree); if (!T) return null;
+  const ds = new Set(dates), cat = (T.cat || {})[bid] || {};
+  const garde = c => canal === "tous" || c === canal;
+  const L = {};                                    // clé → ligne pub
+  const nomCampagne = (c, id) => (((cat[c] || {}).camps || {})[id] || {}).n || "";
+  const idCampParNom = (c, nom) => { const cs = (cat[c] || {}).camps || {};
+    return Object.keys(cs).find(k => cs[k].n === nom) || ""; };
+  const ligne = (c, ad, camp, campNom) => {
+    const k = c + "|" + (ad || "camp:" + (camp || campNom || "?"));
+    if (!L[k]) {
+      const a = ad ? ((cat[c] || {}).ads || {})[ad] : null;
+      const campId = camp || (a && a.c) || idCampParNom(c, campNom);
+      L[k] = { k, canal: c, ad, campId, campNom: nomCampagne(c, campId) || campNom || "campagne inconnue",
+        nom: a ? a.n : ad ? "pub " + ad + " (inconnue du compte)" : (camp ? "dépense non répartie par pub" : "pub non identifiée (pas d'utm_content)"),
+        st: a ? a.st : "", ss: a ? a.ss : "", pb: a ? a.pb : "", reste: !ad && !!camp,
+        sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0 };
+    }
+    return L[k];
+  };
+  for (const r of ((T.pub || {})[bid] || [])) {
+    const [c, d, camp, , ad, sp, im, cl] = r;
+    if (!ds.has(d) || !garde(c)) continue;
+    const x = ligne(c, ad, camp, ""); x.sp += sp || 0; x.im += im || 0; x.cl += cl || 0;
+  }
+  const NA = { v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0, causes: {} };
+  const tot = { ca: 0, n: 0 };
+  const parJour = {}; for (const d of dates) parJour[d] = { sp: 0, v: 0, ca: 0, na: 0, caShopTf: 0, s: 0, atc: 0 };
+  // 27/11 : les visites de la boutique (analytics Shopify = NOTRE tracking) → la pub de leur UTM.
+  // Une visite sans clic pub (direct, organique…) va dans « Non attribué », comme une vente.
+  for (const r of ((T.sess || {})[bid] || [])) {
+    const [d, src, med, camp, cont, s, atc, chk] = r;
+    if (!ds.has(d)) continue;
+    const c = tfClic({ src, med, camp, cont });
+    if (c && garde(c.canal)) { const x = ligne(c.canal, c.ad, "", c.campNom); x.s += s || 0; x.atc += atc || 0; x.chk += chk || 0;
+      parJour[d].s += s || 0; parJour[d].atc += atc || 0; }
+    else { NA.s += s || 0; NA.atc += atc || 0; NA.chk += chk || 0; }
+  }
+  for (const r of ((T.pub || {})[bid] || [])) if (ds.has(r[1]) && garde(r[0])) parJour[r[1]].sp += r[5] || 0;
+  const cause = o => {
+    const c = tfCanalDe(o.l.src);
+    if (c && !garde(c) && tfClic(o.l)) return "pub d'un autre canal (" + (TF_NOMS_CANAUX[c] || c) + ")";
+    if (c) return (TF_NOMS_CANAUX[c] || c) + " sans pub (" + (o.l.med || "sans utm_medium") + ")";
+    if (o.ref) return "venue d'un site : " + o.ref;
+    return "directe / sans trace";
+  };
+  for (const o of tfCommandes(T, bid)) {
+    if (!ds.has(o.d)) continue;
+    tot.ca += o.ca; tot.n += 1; parJour[o.d].caShopTf += o.ca;
+    const dc = tfClic(o.l), pc = o.f ? tfClic(o.f) : dc;
+    if (dc && garde(dc.canal)) { const x = ligne(dc.canal, dc.ad, "", dc.campNom); x.v += 1; x.ca += o.ca; parJour[o.d].v += 1; parJour[o.d].ca += o.ca; }
+    else { NA.v += 1; NA.ca += o.ca; parJour[o.d].na += o.ca; const k = cause(o); NA.causes[k] = (NA.causes[k] || 0) + o.ca; }
+    if (pc && garde(pc.canal)) { const x = ligne(pc.canal, pc.ad, "", pc.campNom); x.vF += 1; x.caF += o.ca; }
+    else { NA.vF += 1; NA.caF += o.ca; }
+  }
+  // campagnes → leurs pubs (les pubs du catalogue sans dépense ni vente restent visibles)
+  // (les pubs archivées n'apparaissent que si elles ont dépensé ou vendu sur la période)
+  for (const c of Object.keys(cat)) if (garde(c) && cat[c]) for (const ad of Object.keys(cat[c].ads || {}))
+    if (!["ARCHIVED", "DELETED"].includes(cat[c].ads[ad].st || "")) ligne(c, ad, "", "");
+  const C = {};
+  for (const x of Object.values(L)) {
+    const k = x.canal + "|" + (x.campId || x.campNom);
+    const cc = C[k] ||= { k, canal: x.canal, id: x.campId, nom: x.campNom,
+      st: x.campId ? ((((cat[x.canal] || {}).camps || {})[x.campId]) || {}).ss || "" : "", lignes: [], sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0 };
+    cc.lignes.push(x); for (const m of ["sp", "im", "cl", "v", "ca", "vF", "caF", "s", "atc", "chk"]) cc[m] += x[m];
+  }
+  const camps = Object.values(C).sort((a, b) => b.sp - a.sp || b.ca - a.ca);
+  for (const c of camps) c.lignes.sort((a, b) => (a.reste - b.reste) || b.sp - a.sp || b.ca - a.ca || a.nom.localeCompare(b.nom));
+  const pub = { sp: 0, v: 0, ca: 0, vF: 0, caF: 0, im: 0, cl: 0, s: 0, atc: 0, chk: 0 };
+  for (const c of camps) for (const m of Object.keys(pub)) pub[m] += c[m];
+  // le CA Shopify de la même période, lu dans le blob principal (bjours) : la preuve
+  const J = ((D.boutiques || {}).jours || {})[bid] || {};
+  let caShop = 0, nShop = 0; for (const d of dates) { caShop += (J[d] || {}).ca || 0; nShop += (J[d] || {}).n || 0; parJour[d].caShop = (J[d] || {}).ca || 0; }
+  const somme = pub.ca + NA.ca, sommeF = pub.caF + NA.caF;
+  return { camps, NA, pub, tot, caShop, nShop, somme, sommeF, parJour,
+    juste: Math.abs(somme - caShop) < 0.01 && Math.abs(sommeF - caShop) < 0.01 && tot.n === nShop };
+}
+/* ═══ Caisse (30/11) — la caisse maison d'Amysiaa (checkout.amysiaa.com, paiement Slash via Whop).
+   Shopify ne voit pas l'étape paiement (« Checking out 0 / Purchased 0 ») : cet onglet la montre.
+   Web ET mobile : le MÊME calcul et le MÊME écran (styles compris, posés par csStyle).
+   Source : D.caisse[b] du robot = la base de la caisse lue en LECTURE SEULE (aucune donnée
+   personnelle) + les visites / ajouts au panier des analytics Shopify. Journées et heures de Houston.
+   p = un paiement ouvert (un intent Slash par panier) : [id, ouvert, montant, devise, statut caisse,
+       statut Slash, commande, appui sur « Pay now », payé, relu]
+   e = un échec renvoyé BRUT par la page de paiement : [id, quand, type, code, decline_code, message, pays, montant]
+   payment_canceled = la personne a fermé la fenêtre Apple Pay / Google Pay : ce n'est PAS un refus. ═══ */
+const CS_HJ = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" });
+const CS_HH = new Intl.DateTimeFormat("fr-FR", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hour12: false });
+const csJour = s => s ? CS_HJ.format(new Date(s * 1000)) : "";
+const csHeure = s => s ? CS_HH.format(new Date(s * 1000)) : "";
+const csUsd = n => (n < 0 ? "−" : "") + "$" + Math.abs(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const csPct = (a, b) => b ? (a / b * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %" : "—";
+const CS_SLASH = { pending: "en attente", processing: "en traitement", succeeded: "réussi", canceled: "annulé", requires_action: "action demandée" };
+const CS_JSEM = ["L", "M", "M", "J", "V", "S", "D"];
+function csPaiements(C) {
+  const P = (C.p || []).map(r => ({ id: r[0], cree: r[1] || 0, m: r[2] || 0, dev: r[3] || "USD", st: r[4] || "", ss: r[5] || "",
+    cmd: r[6] || "", clic: r[7] || 0, paye: r[8] || 0, e: [] }));
+  const parId = {}; for (const x of P) parId[x.id] = x;
+  const E = (C.e || []).map(r => ({ id: r[0], at: r[1] || 0, type: r[2] || "", code: r[3] || "", dc: r[4] || "", msg: r[5] || "", pays: r[6] || "", m: r[7] || 0 }));
+  for (const e of E) { e.p = parId[e.id] || null; if (e.p) e.p.e.push(e); }
+  for (const x of P) {
+    x.ok = x.ss === "succeeded" || x.st === "ordered";
+    x.refus = x.e.filter(e => e.code !== "payment_canceled");
+    x.fermes = x.e.filter(e => e.code === "payment_canceled");
+    x.jour = csJour(x.ok ? (x.paye || x.cree) : x.cree);   // payé : le jour du paiement ; sinon : le jour d'ouverture
+    x.quand = x.ok ? (x.paye || x.cree) : Math.max(x.cree, x.clic, ...x.e.map(e => e.at));
+  }
+  return { P, E };
+}
+/* LE calcul d'une période (dates = journées de Houston). Chaque paiement ouvert tombe dans UN seul
+   groupe : réussi, refusé (au moins un refus renvoyé par la page), ou ouvert jamais payé. Les fenêtres
+   fermées par la personne sont listées à part (ce sont des gestes, pas des paiements). */
+function caisseCalcul(C, dates) {
+  const ds = new Set(dates), { P, E } = csPaiements(C);
+  const R = { ca: 0, n: 0, reussis: [], refuses: [], ouverts: [], fermes: [], f: { v: 0, atc: 0, page: 0, paye: 0 }, mOuverts: 0, mRefuses: 0 };
+  for (const x of P) {
+    if (ds.has(csJour(x.cree))) R.f.page += 1;
+    if (!ds.has(x.jour)) continue;
+    if (x.ok) { R.ca += x.m; R.n += 1; R.f.paye += 1; R.reussis.push(x); }
+    else if (x.refus.length) { R.refuses.push(x); R.mRefuses += x.m; }
+    else { R.ouverts.push(x); R.mOuverts += x.m; }
+  }
+  for (const e of E) if (e.code === "payment_canceled" && ds.has(csJour(e.at))) R.fermes.push(e);
+  for (const r of (C.v || [])) if (ds.has(r[0])) { R.f.v += r[1] || 0; R.f.atc += r[2] || 0; }
+  const recent = (a, b) => b.quand - a.quand;
+  R.reussis.sort(recent); R.refuses.sort(recent); R.ouverts.sort(recent); R.fermes.sort((a, b) => b.at - a.at);
+  return R;
+}
+let CS = { b: "amysiaa", ym: null, a: null, f: null, ouv: { reussis: true, refuses: true, fermes: true, ouverts: true } };
+function csRemettreAujourdhui() { CS.a = CS.f = CS.ym = null; }
+function csStyle() {
+  if (document.getElementById("cs-style")) return;
+  const st = document.createElement("style"); st.id = "cs-style";
+  st.textContent = `
+  .cs{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .cs-carte{background:var(--carte);border:1px solid var(--bord);border-radius:20px;padding:16px 18px;box-shadow:var(--ombre);min-width:0}
+  .cs-haut{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+  @media (min-width:900px){.cs-haut{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}}
+  .cs-lib{font-size:13px;color:var(--doux);display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .cs-lib button,.cs-mois button{border:1px solid var(--bord);background:none;color:var(--texte);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}
+  .cs-gros{font-size:38px;font-weight:800;letter-spacing:-.02em;margin:6px 0 2px;color:var(--texte)}
+  .cs-sous{font-size:13px;color:var(--doux);line-height:1.5}
+  .cs-cpt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}
+  .cs-cpt span{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--doux);padding:8px 10px;border-radius:12px;background:var(--fond);border:1px solid var(--bord);min-width:0}
+  .cs-cpt b{font-size:16px;color:var(--texte)}
+  .cs-cpt .ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;font-style:normal;flex:0 0 auto}
+  .cs-ok{color:var(--vert);font-weight:600}.cs-ko{color:var(--orange);font-weight:600}
+  .cs-mois{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .cs-mois b{font-size:15px;text-transform:capitalize}
+  .cs-mois button:disabled{opacity:.3;cursor:default}
+  .cs-grille{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+  .cs-js{font-size:11px;color:var(--tres-doux);text-align:center;padding:2px 0}
+  .cs-c{position:relative;border:1px solid transparent;background:none;border-radius:10px;min-height:46px;padding:4px 2px;
+    display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;font:inherit;color:var(--texte);cursor:pointer;min-width:0}
+  .cs-c .n{font-size:12px;color:var(--doux)}
+  .cs-c b{font-size:11.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .cs-c small{font-size:10px;color:var(--tres-doux);white-space:nowrap}
+  .cs-c.act{background:var(--accent-fond)}
+  .cs-c.ajd{border-color:var(--accent-bord)}
+  .cs-c.dans{background:var(--accent-fond);border-color:var(--accent-bord)}
+  .cs-c.sel{background:var(--accent);color:var(--sur-accent);border-color:var(--accent)}
+  .cs-c.sel .n,.cs-c.sel small{color:var(--sur-accent)}
+  .cs-c.futur,.cs-c.vide{cursor:default;opacity:.35}
+  .cs-c .pt{position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--rouge)}
+  .cs-note{font-size:12px;color:var(--tres-doux);margin-top:8px;line-height:1.45}
+  .cs-titre{font-size:15px;font-weight:700;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+  .cs-titre span{font-size:12.5px;font-weight:400;color:var(--doux)}
+  .cs-f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;margin:0 0 12px}
+  .cs-f .l{font-size:13.5px}.cs-f .l small{display:block;font-size:11.5px;color:var(--tres-doux)}
+  .cs-f .v{font-size:18px;font-weight:800;text-align:right}
+  .cs-f .v small{display:block;font-size:11.5px;font-weight:500;color:var(--doux)}
+  .cs-barre{grid-column:1/-1;height:10px;border-radius:999px;background:var(--grille);overflow:hidden}
+  .cs-barre i{display:block;height:100%;border-radius:999px;background:var(--accent)}
+  .cs-barre.paye i{background:var(--vert)}
+  .cs-d{border-top:1px solid var(--bord)}
+  .cs-d:first-of-type{border-top:0}
+  .cs-d summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer}
+  .cs-d summary::-webkit-details-marker{display:none}
+  .cs-d summary .ic{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;flex:0 0 auto}
+  .cs-d summary .t{flex:1;min-width:0;font-weight:700;font-size:14px}
+  .cs-d summary .t small{display:block;font-weight:400;font-size:12px;color:var(--doux)}
+  .cs-d summary .nb{font-weight:800;font-size:15px;white-space:nowrap}
+  .cs-d summary .fl{color:var(--tres-doux);transition:transform .2s}
+  .cs-d[open] summary .fl{transform:rotate(90deg)}
+  .ic.ok{background:var(--vert-fond);color:var(--vert)}.ic.non{background:var(--rouge-fond);color:var(--rouge)}
+  .ic.neutre{background:var(--grille);color:var(--doux)}.ic.moyen{background:var(--orange-fond);color:var(--orange)}
+  .cs-l{padding:10px 12px;margin:0 0 8px;border-radius:14px;background:var(--fond);border:1px solid var(--bord);min-width:0}
+  .cs-l .h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+  .cs-l .h b{font-size:15px}
+  .cs-l .h .q{font-size:12.5px;color:var(--doux)}
+  .cs-l .h .id{font-size:11px;color:var(--tres-doux);margin-left:auto;font-family:ui-monospace,Menlo,monospace}
+  .cs-l .x{font-size:12.5px;color:var(--doux);margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
+  .cs-code{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--rouge);overflow-wrap:anywhere}
+  .cs-chip{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:999px;background:var(--grille);color:var(--doux);margin:2px 4px 0 0}
+  .cs-chip.ok{background:var(--vert-fond);color:var(--vert)}.cs-chip.non{background:var(--rouge-fond);color:var(--rouge)}
+  .cs-chip.moyen{background:var(--orange-fond);color:var(--orange)}
+  .cs-rien{font-size:13px;color:var(--tres-doux);padding:0 0 12px}
+  .cs-src{font-size:11.5px;color:var(--tres-doux);line-height:1.5;padding:0 4px}
+  .cs-vide{padding:22px;text-align:center;color:var(--doux);font-size:14px}`;
+  document.head.appendChild(st);
+}
+/* L'écran, identique web et mobile. w = le conteneur ; refaire = la fonction qui redessine. */
+function caisseRendre(w, refaire) {
+  if (!w) return;
+  csStyle();
+  const C = ((D && D.caisse) || {})[CS.b];
+  if (!C) { w.innerHTML = `<div class="cs cs-carte cs-vide">La caisse n'est pas encore servie par le robot — pas de donnée, rien d'inventé.</div>`; return; }
+  if (C.etat !== "ok") {
+    w.innerHTML = `<div class="cs cs-carte cs-vide">${C.etat === "pas branchée" ? "La caisse n'est pas encore reliée au robot."
+      : "Dernière lecture de la caisse en échec" + (C.err ? " (" + echap(C.err) + ")" : "") + " — nouvel essai à la prochaine mise à jour."} Rien d'inventé.</div>`;
+    return;
+  }
+  const auj = bqAujourdhui();
+  if (!CS.a) { CS.a = CS.f = auj; }   // par défaut : AUJOURD'HUI, « fermé » (le 1er appui montre UN jour)
+  if (!CS.ym) CS.ym = (CS.f || CS.a).slice(0, 7);
+  const deb = CS.a, fin = CS.f || CS.a, Pd = bqPeriodeDates(deb, fin), un = Pd.nbJours === 1;
+  const R = caisseCalcul(C, Pd.dates);
+  const nomJ = !un ? `${maj1(Pd.lib)} (${Pd.nbJours} jours)` : deb === auj ? "Aujourd'hui"
+    : maj1(new Date(deb + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }));
+  // la preuve : le CA Shopify de la même période (les commandes créées par la caisse)
+  const J = (((D.boutiques || {}).jours) || {})[CS.b] || {};
+  let caShop = 0, nShop = 0; for (const d of Pd.dates) { caShop += (J[d] || {}).ca || 0; nShop += (J[d] || {}).n || 0; }
+  const juste = Math.abs(caShop - R.ca) < 0.01 && nShop === R.n;
+  const shopL = juste ? `<span class="cs-ok">✓ = Shopify ${csUsd(caShop)} · ${nShop} commande${nShop > 1 ? "s" : ""}</span>`
+    : `<span class="cs-ko">Shopify : ${csUsd(caShop)} · ${nShop} commande${nShop > 1 ? "s" : ""}</span> <small>(remboursements déduits, commandes test, ou lecture de quelques minutes d'écart)</small>`;
+  // ── le calendrier : le CA encaissé du jour dans chaque case, point rouge = un refus ce jour-là ──
+  const an = +CS.ym.slice(0, 4), mo = +CS.ym.slice(5, 7) - 1;
+  const premYm = (csJour((C.p || [])[0] ? C.p[0][1] : 0) || auj).slice(0, 7), dernYm = auj.slice(0, 7);
+  let cases = CS_JSEM.map(j => `<div class="cs-js">${j}</div>`).join("")
+    + `<div class="cs-c vide"></div>`.repeat((new Date(Date.UTC(an, mo, 1)).getUTCDay() + 6) % 7);
+  for (let d = 1, nbJ = new Date(Date.UTC(an, mo + 1, 0)).getUTCDate(); d <= nbJ; d++) {
+    const iso = CS.ym + "-" + String(d).padStart(2, "0");
+    if (iso > auj) { cases += `<div class="cs-c futur"><span class="n">${d}</span></div>`; continue; }
+    const Rj = caisseCalcul(C, [iso]), act = Rj.n || Rj.f.page;
+    const cl = (act ? "act" : "") + (iso === auj ? " ajd" : "") + (iso === deb || iso === fin ? " sel" : iso > deb && iso < fin ? " dans" : "");
+    cases += `<button class="cs-c ${cl}" data-csj="${iso}" title="${iso.slice(8)}/${iso.slice(5, 7)} — ${csUsd(Rj.ca)} encaissés · ${Rj.f.page} paiement${Rj.f.page > 1 ? "s" : ""} ouvert${Rj.f.page > 1 ? "s" : ""}">
+      <span class="n">${d}</span>${act ? `<b>${bqCourt(Rj.ca)}</b><small>${Rj.n}/${Rj.f.page}</small>` : ""}${Rj.refuses.length ? '<i class="pt"></i>' : ""}</button>`;
+  }
+  // ── l'entonnoir ──
+  const F = R.f, max = Math.max(F.v, F.atc, F.page, F.paye, 1), lg = v => (v / max * 100).toFixed(1) + "%";
+  const vOk = !!(C.v && C.v.length);
+  const etape = (l, sl, v, sous, cl) => `<div class="cs-f"><div class="l">${l}<small>${sl}</small></div>
+      <div class="v">${v === null ? "—" : v.toLocaleString("fr-FR")}<small>${sous}</small></div>
+      <div class="cs-barre ${cl || ""}"><i style="width:${v ? lg(v) : "0%"}"></i></div></div>`;
+  const entonnoir = `<div class="cs-carte"><div class="cs-titre">L'entonnoir <span>${echap(nomJ)} · chaque étape et sa part de la précédente</span></div>
+      ${etape("Visites", "sessions sur la boutique (analytics Shopify)", vOk ? F.v : null, vOk ? "&nbsp;" : "pas encore lues")}
+      ${etape("Ajout au panier", "sessions avec un ajout (analytics Shopify)", vOk ? F.atc : null, vOk ? csPct(F.atc, F.v) + " des visites" : "&nbsp;")}
+      ${etape("Page de paiement", "paniers arrivés sur checkout.amysiaa.com", F.page, vOk ? csPct(F.page, F.atc) + " des paniers" : "&nbsp;")}
+      ${etape("Payé", "paiements réussis chez Slash", F.paye, csPct(F.paye, F.page) + " des pages de paiement", "paye")}
+      <div class="cs-note">Conversion de la période : <b>${vOk ? csPct(F.paye, F.v) : "—"}</b> des visites ont payé.
+        « Checking out » et « Purchased » restent à 0 chez Shopify : le paiement se fait sur notre caisse, pas sur la sienne.</div></div>`;
+  // ── les paiements, un par un ──
+  const quand = s => (un ? "" : csJour(s).slice(8) + "/" + csJour(s).slice(5, 7) + " ") + csHeure(s);
+  const idc = id => `<span class="id" title="${echap(id)}">…${echap(String(id).slice(-8))}</span>`;
+  const chipSlash = x => x.ss ? `<span class="cs-chip ${x.ss === "processing" ? "moyen" : x.ss === "succeeded" ? "ok" : ""}">Slash : ${echap(CS_SLASH[x.ss] || x.ss)}</span>` : "";
+  const codeBrut = e => `<div class="x"><span class="cs-code">${[e.type, e.code, e.dc && "decline_code " + e.dc].filter(Boolean).map(echap).join(" · ") || "sans code"}</span>
+      ${e.msg ? `<br>« ${echap(e.msg)} »` : ""} <small>· ${csHeure(e.at)}${e.pays ? " · " + echap(e.pays) : ""}</small></div>`;
+  const lReussi = x => `<div class="cs-l"><div class="h"><b>${csUsd(x.m)}</b><span class="q">${quand(x.paye || x.cree)}${x.cmd ? " · commande " + echap(x.cmd) : ""}</span>${idc(x.id)}</div>
+      ${x.refus.length || x.fermes.length ? `<div class="x">${x.refus.length ? `<span class="cs-chip non">après ${x.refus.length} refus</span>` : ""}${x.fermes.length ? `<span class="cs-chip">après ${x.fermes.length} fenêtre${x.fermes.length > 1 ? "s" : ""} fermée${x.fermes.length > 1 ? "s" : ""}</span>` : ""}</div>` : ""}</div>`;
+  const lRefuse = x => `<div class="cs-l"><div class="h"><b>${csUsd(x.m)}</b><span class="q">ouvert ${quand(x.cree)}</span>${idc(x.id)}</div>
+      <div class="x">${chipSlash(x)}${x.ss === "processing" ? '<span class="cs-chip moyen">l\'argent peut encore arriver — à vérifier chez Slash</span>' : ""}</div>
+      ${x.refus.map(codeBrut).join("")}</div>`;
+  const lOuvert = x => `<div class="cs-l"><div class="h"><b>${csUsd(x.m)}</b><span class="q">ouvert ${quand(x.cree)}</span>${idc(x.id)}</div>
+      <div class="x">${x.clic ? `<span class="cs-chip moyen">a appuyé sur « Pay now » à ${csHeure(x.clic)} — aucune réponse reçue</span>` : `<span class="cs-chip">n'a pas appuyé sur « Pay now »</span>`}${x.fermes.length ? `<span class="cs-chip">fenêtre fermée ×${x.fermes.length}</span>` : ""}${chipSlash(x)}</div></div>`;
+  const lFerme = e => `<div class="cs-l"><div class="h"><b>${csUsd(e.m)}</b><span class="q">${quand(e.at)}</span>${idc(e.id)}</div>
+      <div class="x">${e.p && e.p.ok ? `<span class="cs-chip ok">a payé ensuite${e.p.cmd ? " · " + echap(e.p.cmd) : ""}</span>` : `<span class="cs-chip">n'a pas payé</span>`}<span class="cs-code" style="color:var(--doux)">${echap(e.code)}</span></div></div>`;
+  const bloc = (k, ic, cl, titre, sous, nb, liste, rendu) => `<details class="cs-d" data-csd="${k}" ${CS.ouv[k] ? "open" : ""}>
+      <summary><span class="ic ${cl}">${ic}</span><span class="t">${titre}<small>${sous}</small></span><span class="nb">${nb}</span><span class="fl">›</span></summary>
+      ${liste.length ? liste.map(rendu).join("") : `<div class="cs-rien">Aucun ${un ? "ce jour-là" : "sur cette période"}.</div>`}</details>`;
+  const paiements = `<div class="cs-carte"><div class="cs-titre">Les paiements <span>${echap(nomJ)} · heures de Houston</span></div>
+      ${bloc("reussis", "✓", "ok", "Réussis", "payés chez Slash · une commande Shopify chacun", `${R.reussis.length} · ${csUsd(R.ca)}`, R.reussis, lReussi)}
+      ${bloc("refuses", "✕", "non", "Refusés", "carte refusée ou paiement en échec · le code BRUT renvoyé", `${R.refuses.length}${R.refuses.length ? " · " + csUsd(R.mRefuses) : ""}`, R.refuses, lRefuse)}
+      ${bloc("fermes", "↩", "neutre", "Fenêtre Apple Pay / Google Pay fermée", "par la personne elle-même (payment_canceled) — ce n'est PAS un refus", `${R.fermes.length}`, R.fermes, lFerme)}
+      ${bloc("ouverts", "…", "moyen", "Ouverts, jamais payés", "page de paiement ouverte, aucun paiement ni refus reçu", `${R.ouverts.length}${R.ouverts.length ? " · " + csUsd(R.mOuverts) : ""}`, R.ouverts, lOuvert)}
+      <div class="cs-note">Le code d'un refus n'est connu que si la page de paiement l'a reçu ; sinon le paiement reste dans « Ouverts, jamais payés ».
+        L'API Slash ne donne ni la carte ni la raison d'un refus.</div></div>`;
+  const majL = C.maj ? new Date(C.maj).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Chicago" }) : "—";
+  w.innerHTML = `<div class="cs">
+      <div class="cs-haut">
+        <div class="cs-carte">
+          <div class="cs-lib"><span>${echap(nomJ)} · ${echap(C.nom || "")} · encaissé</span>${!(un && deb === auj) ? `<button data-csj0="1">↺ aujourd'hui</button>` : ""}</div>
+          <div class="cs-gros">${csUsd(R.ca)}</div>
+          <div class="cs-sous">${R.n} paiement${R.n > 1 ? "s" : ""} réussi${R.n > 1 ? "s" : ""}${R.n ? " · panier " + csUsd(R.ca / R.n) : ""} · ${F.page} page${F.page > 1 ? "s" : ""} de paiement ouverte${F.page > 1 ? "s" : ""}<br>${shopL}</div>
+          <div class="cs-cpt">
+            <span><i class="ic ok">✓</i><b>${R.reussis.length}</b> réussi${R.reussis.length > 1 ? "s" : ""}</span>
+            <span><i class="ic non">✕</i><b>${R.refuses.length}</b> refusé${R.refuses.length > 1 ? "s" : ""}</span>
+            <span><i class="ic neutre">↩</i><b>${R.fermes.length}</b> fenêtre${R.fermes.length > 1 ? "s" : ""} fermée${R.fermes.length > 1 ? "s" : ""}</span>
+            <span><i class="ic moyen">…</i><b>${R.ouverts.length}</b> jamais payé${R.ouverts.length > 1 ? "s" : ""}</span>
+          </div>
+        </div>
+        <div class="cs-carte">
+          <div class="cs-mois"><button data-csm="-1" ${CS.ym <= premYm ? "disabled" : ""} title="Mois précédent">‹</button>
+            <b>${MOIS[mo]} ${an}</b><button data-csm="1" ${CS.ym >= dernYm ? "disabled" : ""} title="Mois suivant">›</button></div>
+          <div class="cs-grille">${cases}</div>
+          <div class="cs-note">${!CS.f ? `<b style="color:var(--accent)">1er jour choisi : ${deb.slice(8)}/${deb.slice(5, 7)}.</b> Touche le dernier jour de la période (ou le même jour).<br>` : ""}Dans chaque case : l'encaissé du jour, puis payés / pages de paiement. Point rouge = un refus.
+            Touche un jour, puis un 2e pour une période.</div>
+        </div>
+      </div>
+      ${entonnoir}
+      ${paiements}
+      <div class="cs-src">Caisse : sa base lue en lecture seule par le robot (aucune donnée personnelle), statut Slash relu par la caisse elle-même ·
+        visites et paniers : analytics Shopify (~10 min) · journées et heures de Houston · lu à ${majL} (Houston).</div>
+    </div>`;
+  w.querySelectorAll("[data-csj]").forEach(b => b.onclick = () => {
+    const iso = b.dataset.csj;
+    // 1er appui = un jour, 2e = la fin de la période, 3e = on recommence (même geste que les autres calendriers)
+    if (!CS.a || CS.f) { CS.a = iso; CS.f = null; }
+    else if (iso < CS.a) { CS.f = CS.a; CS.a = iso; }
+    else CS.f = iso;
+    refaire();
+  });
+  w.querySelectorAll("[data-csm]").forEach(b => b.onclick = () => {
+    const d = new Date(CS.ym + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + +b.dataset.csm);
+    CS.ym = d.toISOString().slice(0, 7);
+    // le jour affiché suit le mois : aujourd'hui pour le mois en cours, sinon son dernier jour
+    CS.a = CS.f = CS.ym === bqAujourdhui().slice(0, 7) ? bqAujourdhui() : bqPeriodeMois(CS.ym).couts.slice(-1)[0];
+    refaire();
+  });
+  const j0 = w.querySelector("[data-csj0]"); if (j0) j0.onclick = () => { csRemettreAujourdhui(); refaire(); };
+  w.querySelectorAll("[data-csd]").forEach(d => d.addEventListener("toggle", () => { CS.ouv[d.dataset.csd] = d.open; }));
+}
 /* >>> BOUTIQUES CALCUL */
 /* 26/11 (retour propriétaire : « je veux un calendrier, cliquer un jour et voir ce que j'ai fait
    ce jour-là, en tout puis par boutique ») : la vue All = un CALENDRIER du mois (lundi en
@@ -1593,6 +1984,108 @@ function rendreBoutiqueSeule() {
     const z = $("#bsj"); if (z) z.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
 }
+
+/* ═════════ 30/11 : Ads d'une autre boutique (Amysiaa) + Caisse ═════════
+   Retour propriétaire : « je clique sur Amysiaa et je vois pas les ads, ça met “Ces chiffres = Saint
+   Muse” ». L'onglet Ads montre maintenant les pubs DE LA BOUTIQUE choisie : le calcul Triple Free,
+   le même que Rise Studio (dépense, impressions et clics = l'API du canal ; ajouts au panier = NOTRE
+   tracking Shopify ; commandes et CA = les commandes Shopify au dernier clic, ou au premier clic).
+   Un appui sur une pub Meta (▶) = l'aperçu officiel, comme sur Facebook. */
+let BA = { per: 1, canal: "tous", attr: "dernier", ouv: {} };
+const BA_PER = [[1, "Aujourd'hui"], [2, "Hier"], [7, "7 j"], [30, "30 j"]];
+function baStatut(st, ss) {
+  const s = String(ss || st || "").toUpperCase(); if (!s) return "";
+  const m = { RUNNING: ["en ligne", "ok"], ACTIVE: ["en ligne", "ok"], APPROVED: ["en ligne", "ok"], PENDING: ["en revue", "moyen"],
+    PAUSED: ["en pause", ""], ARCHIVED: ["archivée", ""], REJECTED: ["refusée", "non"], NOT_STARTED: ["pas commencée", ""],
+    CAMPAIGN_PAUSED: ["campagne en pause", ""], ADSET_PAUSED: ["ad set en pause", ""], IN_PROCESS: ["en revue Meta", "moyen"],
+    PENDING_REVIEW: ["en revue Meta", "moyen"], DISAPPROVED: ["refusée", "non"], WITH_ISSUES: ["problème", "non"], DELETED: ["supprimée", ""],
+    COMPLETED: ["terminée", ""] }[s] || [s.toLowerCase(), ""];
+  return `<span class="ba-chip ${m[1]}">${m[0]}</span>`;
+}
+function rendreAdsBout() {
+  const w = $("#bout-ads"); if (!w || !BOUT_AUTRES.includes(BOUT_SEL) || !D) return;
+  const L = (((D.boutiques || {}).liste) || []).find(x => x.id === BOUT_SEL), nom = L ? L.nom : BOUT_SEL;
+  $("#ba-nom").textContent = "Pubs " + nom;
+  const T = D.triplefree, B = ((T && T.liste) || []).find(x => x.id === BOUT_SEL);
+  if (!T || !B) { $("#ba-lib").textContent = ""; w.innerHTML = `<div class="vide-msg">Aucun compte pub relié à ${echap(nom)} pour l'instant — rien d'inventé.</div>`; return; }
+  const t = toutesLesDates(), auj = t[t.length - 1];
+  const dates = BA.per === 2 ? [plusJours(auj, -1)] : t.slice(-BA.per);
+  const R = tfCalcul(B.id, dates, BA.canal, T);
+  if (!R) { w.innerHTML = `<div class="vide-msg">Pas encore servi par le robot — rien d'inventé.</div>`; return; }
+  const prem = BA.attr === "premier", V = x => prem ? x.vF : x.v, CA = x => prem ? x.caF : x.ca;
+  const P = R.pub, fmt = n => (n || 0).toLocaleString("fr-FR");
+  const pct = (a, b) => b ? (a / b * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %" : "—";
+  const div = (a, b) => b && a ? eur2(a / b) : "—";
+  const roas = x => x.sp ? num(CA(x) / x.sp) : "—";
+  $("#ba-lib").textContent = BA_PER.find(p => p[0] === BA.per)[1].toLowerCase() + " · " + (prem ? "premier clic" : "dernier clic");
+  const canauxB = Object.keys(B.canaux || {});
+  const seg = (k, liste, cur) => `<div class="chips">${liste.map(([v, l]) => `<button data-ba${k}="${v}" class="${String(cur) === String(v) ? "actif" : ""}">${echap(l)}</button>`).join("")}</div>`;
+  const alertes = canauxB.map(c => { const e = B.canaux[c] || {}, nm = TF_NOMS_CANAUX[c] || c;
+    return e.etat === "jeton refusé" ? `<div class="ba-alerte"><b>${echap(nm)} : jeton refusé.</b> Chiffres ${echap(nm)} = ceux de la dernière lecture réussie.</div>`
+      : e.etat === "erreur" ? `<div class="ba-alerte">Dernière lecture ${echap(nm)} en échec — nouvel essai dans ~10 min.</div>` : ""; }).join("");
+  const tuile = (l, v, sub) => `<div class="ba-t"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const tuiles = `<div class="ba-tuiles">
+      ${tuile("Dépense", eur2(P.sp), canauxB.map(c => TF_NOMS_CANAUX[c] || c).join(" + "))}
+      ${tuile("Commandes", fmt(V(P)), eur2(CA(P)) + " de CA")}
+      ${tuile("ROAS", roas(P), "CA ÷ dépense")}
+      ${tuile("CPA", div(P.sp, V(P)), "dépense ÷ commandes")}
+      ${tuile("Clics", fmt(P.cl), "CTR " + pct(P.cl, P.im))}
+      ${tuile("CPC", div(P.sp, P.cl), fmt(P.im) + " impressions")}
+      ${tuile("CPM", P.im ? eur2(P.sp / P.im * 1000) : "—", "pour 1 000 impressions")}
+      ${tuile("Ajouts panier", fmt(P.atc), pct(P.atc, P.s) + " des " + fmt(P.s) + " visites")}
+    </div>`;
+  const met = x => `<div class="ba-g">
+      <div><small>Dépense</small><b>${eur2(x.sp)}</b></div><div><small>Clics</small><b>${fmt(x.cl)}</b></div>
+      <div><small>CTR</small><b>${pct(x.cl, x.im)}</b></div><div><small>Ajouts</small><b>${fmt(x.atc)}</b></div>
+      <div><small>Cmd</small><b>${fmt(V(x))}</b></div><div><small>CA</small><b>${eur2(CA(x))}</b></div>
+      <div><small>CPA</small><b>${div(x.sp, V(x))}</b></div><div><small>ROAS</small><b>${roas(x)}</b></div></div>`;
+  const camps = R.camps.filter(c => c.sp || c.v || c.vF || c.s || c.lignes.some(x => ["ACTIVE", "RUNNING", "APPROVED", "IN_PROCESS", "PENDING_REVIEW", "PENDING"].includes(String(x.ss || x.st).toUpperCase())));
+  const campsH = camps.map(c => `<details class="ba-c" data-bak="${echap(c.k)}" ${BA.ouv[c.k] ? "open" : ""}>
+      <summary><div class="t"><b>${echap(c.nom)}</b><small>${echap(TF_NOMS_CANAUX[c.canal] || c.canal)} · ${eur2(c.sp)} · ${fmt(V(c))} cmd · ROAS ${roas(c)}</small></div>${baStatut("", c.st)}<span class="fl">›</span></summary>
+      ${c.lignes.map(x => {
+        const voir = x.canal === "facebook" && /^\d{6,}$/.test(x.ad || "");
+        return `<div class="ba-ad${voir ? " voir" : ""}" ${voir ? `data-baap="${echap(x.ad)}"` : ""}><div class="h">${voir ? '<i class="oeil">▶</i>' : ""}<b>${echap(x.nom)}</b>${baStatut(x.st, x.ss)}</div>${met(x)}</div>`;
+      }).join("")}</details>`).join("");
+  const NA = R.NA, naCa = prem ? NA.caF : NA.ca, naV = prem ? NA.vF : NA.v;
+  w.innerHTML = `<div class="ba-ctl">${seg("p", BA_PER, BA.per)}${seg("c", [["tous", "All"], ...canauxB.map(c => [c, TF_NOMS_CANAUX[c] || c])], BA.canal)}
+      ${seg("a", [["dernier", "Dernier clic"], ["premier", "Premier clic"]], BA.attr)}</div>
+    ${alertes}${tuiles}
+    ${campsH || `<div class="vide-msg">Aucune campagne active ni dépense sur cette période.</div>`}
+    <div class="ba-src">Ventes sans clic pub (directes, organiques…) : <b>${fmt(naV)}</b> · ${eur2(naCa)} — pas dans les lignes ci-dessus.<br>
+      Dépense, impressions, clics : l'API ${echap(canauxB.map(c => TF_NOMS_CANAUX[c] || c).join(" + "))} (lecture seule, ~10 min) ·
+      ajouts au panier : analytics Shopify (jamais le chiffre de la plateforme) · ventes : commandes Shopify, ${prem ? "premier" : "dernier"} clic ·
+      journées de Houston. Appuie sur une pub Meta (▶) pour la voir comme sur Facebook.</div>`;
+  w.querySelectorAll("[data-bap]").forEach(b => b.onclick = () => { BA.per = +b.dataset.bap; rendreAdsBout(); });
+  w.querySelectorAll("[data-bac]").forEach(b => b.onclick = () => { BA.canal = b.dataset.bac; rendreAdsBout(); });
+  w.querySelectorAll("[data-baa]").forEach(b => b.onclick = () => { BA.attr = b.dataset.baa; rendreAdsBout(); });
+  w.querySelectorAll("[data-bak]").forEach(d => d.addEventListener("toggle", () => { BA.ouv[d.dataset.bak] = d.open; }));
+  w.querySelectorAll("[data-baap]").forEach(r => r.onclick = () => voirPubMetaM(r.dataset.baap));
+}
+/* L'aperçu OFFICIEL Meta d'une pub (comme Rise Studio) : demandé au robot, chiffré, cadre facebook.com. */
+async function voirPubMetaM(ad, fmt) {
+  fmt = fmt || "MOBILE_FEED_STANDARD";
+  let fond = $("#voir-fond-m");
+  if (!fond) { fond = document.createElement("div"); fond.id = "voir-fond-m"; document.body.appendChild(fond);
+    fond.onclick = e => { if (e.target === fond) fond.remove(); }; }
+  const formats = [["MOBILE_FEED_STANDARD", "Facebook"], ["INSTAGRAM_STANDARD", "Instagram"], ["FACEBOOK_REELS_MOBILE", "Reels"]];
+  fond.innerHTML = `<div class="pm"><div class="pm-tete"><div class="chips">${formats.map(([k, l]) => `<button data-pmf="${k}" class="${k === fmt ? "actif" : ""}">${l}</button>`).join("")}</div>
+      <button class="pm-x" data-pmx aria-label="Fermer">✕</button></div><div class="charge">Chargement de la pub…</div></div>`;
+  fond.querySelectorAll("[data-pmf]").forEach(b => b.onclick = () => voirPubMetaM(ad, b.dataset.pmf));
+  fond.querySelector("[data-pmx]").onclick = () => fond.remove();
+  const zone = () => fond.querySelector(".charge");
+  if (["localhost", "127.0.0.1"].includes(location.hostname)) { if (zone()) zone().textContent = "Banc d'essai : l'aperçu Facebook n'est pas chargé (rien ne part sur le réseau)."; return; }
+  try {
+    const r = await fetch(ROBOT + "?tfapercu=" + encodeURIComponent(ad) + "&format=" + fmt,
+      { headers: { "x-jeton": localStorage.getItem("j") || "" }, cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 404 ? "Meta ne donne pas d'aperçu pour cette pub dans ce format" : "le robot a répondu " + r.status);
+    const a = await dechiffrer(await r.arrayBuffer(), localStorage.getItem("m") || "");
+    if (!/^https:\/\/(business|www)\.facebook\.com\//.test(a.src || "")) throw new Error("lien d'aperçu inattendu");
+    const hMin = { MOBILE_FEED_STANDARD: 640, INSTAGRAM_STANDARD: 760, FACEBOOK_REELS_MOBILE: 760 }[fmt] || 700;
+    if (zone()) zone().outerHTML = `<iframe src="${echap(a.src)}" width="${Math.min(+a.w || 335, 360)}" height="${Math.max(+a.h || 0, hMin)}"
+      allow="autoplay; encrypted-media; fullscreen" referrerpolicy="no-referrer"></iframe><div class="ba-src" style="text-align:center">${echap(a.nom || "")} · aperçu officiel Meta</div>`;
+  } catch (e) { if (zone()) zone().textContent = "Aperçu indisponible : " + e.message; }
+}
+function rendreCaisseM() { caisseRendre($("#cs-wrap"), rendreCaisseM); }
 
 /* ═════════ Outils communs ═════════ */
 const ddmm = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7);
@@ -2099,7 +2592,7 @@ async function entrer(jeton, mdp, silencieux) {
     localStorage.setItem("m", mdp);
     $("#connexion").classList.add("cache");
     $("#tableau").classList.remove("cache");
-    if (OUVERTURE) { PERIODE = 1; SEL_ADS = null; SEL_ADS_B = null; }   // Compta et Ads s'ouvrent sur aujourd'hui
+    if (OUVERTURE) { PERIODE = 1; SEL_ADS = null; SEL_ADS_B = null; csRemettreAujourdhui(); BA.per = 1; }   // Compta et Ads s'ouvrent sur aujourd'hui
     SEL_A = null; SEL_B = null; CAL_AN = null; CAL_MOIS = null;
     construirePeriodes(); rendreMaj(); rendre();
     if (OUVERTURE && window.ouvrirTodo) { OUVERTURE = false; ouvrirTodo(); }   // v43 : l'app s'ouvre sur le Tableau de bord (page 2)
@@ -2290,12 +2783,15 @@ function organiserPages() {
   // 24/11 : la section « Toutes les boutiques » ne s'affiche que quand « 🌐 All » est choisi en haut
   const sb = sec("bq"); if (sb) sb.id = "sec-bq";
   // 27/11 : le tableau de bord d'une autre boutique (Romyrosia, Amysiaa) — une section de Compta
+  // 30/11 : les pubs de la boutique choisie (Amysiaa) — une section de la page Ads
+  if (!$("#sec-bout-ads")) { const s3 = document.createElement("section"); s3.id = "sec-bout-ads";
+    s3.innerHTML = `<h2><span id="ba-nom">Pubs</span> <span id="ba-lib"></span></h2><div id="bout-ads"></div>`; pa.appendChild(s3); }
   if (!$("#sec-bout")) { const s2 = document.createElement("section"); s2.id = "sec-bout";
     s2.innerHTML = `<h2><span id="bout-nom">Boutique</span> <span id="bout-lib"></span></h2><div id="bout"></div>`; pc.appendChild(s2); }
   // en mode All, Ads et Analyse restent des chiffres Saint Muse : on le dit, rien de mélangé
   [pa, $("#page-analyse")].forEach(p => { if (p && !p.querySelector(".note-all")) {
     const n = document.createElement("div"); n.className = "note-all";
-    n.textContent = "Ces chiffres = Saint Muse seulement. La boutique choisie en haut : écran Compta.";
+    n.textContent = "Ces chiffres = Saint Muse seulement. La boutique choisie en haut : écrans Compta, Ads et Caisse.";
     p.prepend(n); } });
   const btns = $("#nav").querySelectorAll("button");
   btns.forEach(b => b.onclick = () => { allerPage(+b.dataset.p); window.scrollTo({ top: 0 }); });
@@ -2303,7 +2799,9 @@ function organiserPages() {
     const i = Math.round(pages.scrollLeft / (pages.clientWidth || 1));
     btns.forEach((b, k) => b.classList.toggle("actif", k === i));
     // les périodes ne servent qu'à Compta et Ads — et pas à Compta en mode All (la vue a son propre « Ce mois / Mois dernier »)
-    const sansPer = i > 1 || (i === 1 && (document.body.classList.contains("mode-all") || document.body.classList.contains("mode-bout")));
+    const bout = document.body.classList.contains("mode-bout");
+    // 30/11 : en mode boutique, Ads a son propre choix de période (sur la section) → pas la barre du haut
+    const sansPer = i > 1 || (i === 1 && (document.body.classList.contains("mode-all") || bout)) || (i === 0 && bout);
     $("#periodes").classList.toggle("cache", sansPer);
     $("#semaine").classList.toggle("cache", sansPer);
   };
@@ -2322,7 +2820,7 @@ function appliquerBoutique(v, aller) {
   document.body.classList.toggle("mode-bout", BOUT_AUTRES.includes(v));
   BOUT_SEL = v;
   try { localStorage.setItem("boutique", v); } catch (e) {}
-  if (D && BOUT_AUTRES.includes(v)) rendreBoutiqueSeule();
+  if (D && BOUT_AUTRES.includes(v)) { rendreBoutiqueSeule(); rendreAdsBout(); }
   if (window.suivrePages) window.suivrePages();
   if (aller) { allerPage(1); window.scrollTo({ top: 0 }); }
 }
