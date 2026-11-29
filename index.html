@@ -706,7 +706,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v55";
+const VERSION = "v56";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1572,7 +1572,6 @@ function caisseCalcul(C, dates) {
   const ds = new Set(dates), { P, E } = csPaiements(C);
   const R = { ca: 0, n: 0, reussis: [], refuses: [], ouverts: [], fermes: [], f: { v: 0, atc: 0, page: 0, paye: 0 }, mOuverts: 0, mRefuses: 0 };
   for (const x of P) {
-    if (ds.has(csJour(x.cree))) R.f.page += 1;
     if (!ds.has(x.jour)) continue;
     if (x.ok) { R.ca += x.m; R.n += 1; R.f.paye += 1; R.reussis.push(x); }
     else if (x.refus.length) { R.refuses.push(x); R.mRefuses += x.m; }
@@ -1580,12 +1579,16 @@ function caisseCalcul(C, dates) {
   }
   for (const e of E) if (e.code === "payment_canceled" && ds.has(csJour(e.at))) R.fermes.push(e);
   for (const r of (C.v || [])) if (ds.has(r[0])) { R.f.v += r[1] || 0; R.f.atc += r[2] || 0; }
+  // 30/11 (retour : « ouverts, refusés… je comprends pas ») : la page de paiement = EXACTEMENT la somme
+  // des trois cases (a payé + refusé + parti sans payer) — un même chiffre partout.
+  R.f.page = R.reussis.length + R.refuses.length + R.ouverts.length;
   const recent = (a, b) => b.quand - a.quand;
   R.reussis.sort(recent); R.refuses.sort(recent); R.ouverts.sort(recent); R.fermes.sort((a, b) => b.at - a.at);
   return R;
 }
-let CS = { b: "amysiaa", ym: null, a: null, f: null, ouv: { reussis: true, refuses: true, fermes: true, ouverts: true } };
-function csRemettreAujourdhui() { CS.a = CS.f = CS.ym = null; }
+let CS = { b: "amysiaa", ym: null, a: null, f: null, ouv: {} };
+// 30/11 : à CHAQUE arrivée dans l'onglet → aujourd'hui, et les paiements repliés (il clique et choisit)
+function csRemettreAujourdhui() { CS.a = CS.f = CS.ym = null; CS.ouv = {}; }
 function csStyle() {
   if (document.getElementById("cs-style")) return;
   const st = document.createElement("style"); st.id = "cs-style";
@@ -1623,13 +1626,28 @@ function csStyle() {
   .cs-note{font-size:12px;color:var(--tres-doux);margin-top:8px;line-height:1.45}
   .cs-titre{font-size:15px;font-weight:700;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
   .cs-titre span{font-size:12.5px;font-weight:400;color:var(--doux)}
-  .cs-f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;margin:0 0 12px}
-  .cs-f .l{font-size:13.5px}.cs-f .l small{display:block;font-size:11.5px;color:var(--tres-doux)}
-  .cs-f .v{font-size:18px;font-weight:800;text-align:right}
-  .cs-f .v small{display:block;font-size:11.5px;font-weight:500;color:var(--doux)}
-  .cs-barre{grid-column:1/-1;height:10px;border-radius:999px;background:var(--grille);overflow:hidden}
-  .cs-barre i{display:block;height:100%;border-radius:999px;background:var(--accent)}
-  .cs-barre.paye i{background:var(--vert)}
+  .cs-ent-tete{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .cs-ent-tete .cs-titre{margin:0}
+  .cs-taux{font-size:34px;font-weight:800;letter-spacing:-.02em;margin:2px 0 14px;display:flex;align-items:baseline;gap:10px}
+  .cs-ev{font-style:normal;font-size:13px;font-weight:700;white-space:nowrap}
+  .cs-ev.up{color:var(--vert)}.cs-ev.down{color:var(--rouge)}
+  .cs-ent{position:relative}
+  .cs-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .cs-col{padding:0 8px 10px 10px;border-left:1px solid var(--bord);min-width:0}
+  .cs-col:first-child{border-left:0;padding-left:0}
+  .cs-col .l{font-size:13px;color:var(--doux);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cs-col .l .ct{display:none}
+  .cs-col .p{font-size:20px;font-weight:800;margin-top:2px}
+  .cs-col .n{font-size:13px;color:var(--doux);margin-top:1px;display:flex;flex-wrap:wrap;gap:0 6px;align-items:baseline}
+  .cs-col .n b{color:var(--texte);font-weight:600}
+  .cs-svg{display:block;width:100%;height:150px}
+  @media (max-width:560px){.cs-col{padding:0 4px 8px 6px}.cs-col .l .lg{display:none}.cs-col .l .ct{display:inline}
+    .cs-col .l{font-size:12px}.cs-col .p{font-size:16px}.cs-col .cs-ev{font-size:11px}.cs-col .n{font-size:12px}.cs-svg{height:110px}.cs-taux{font-size:30px}}
+  .cs-rep{display:flex;height:14px;border-radius:999px;overflow:hidden;background:var(--grille);margin:2px 0 8px}
+  .cs-rep i{display:block;height:100%}
+  .cs-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--doux);margin-bottom:6px}
+  .cs-leg span{display:inline-flex;align-items:center;gap:6px}.cs-leg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .cs-leg b{color:var(--texte)}
   .cs-d{border-top:1px solid var(--bord)}
   .cs-d:first-of-type{border-top:0}
   .cs-d summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer}
@@ -1694,19 +1712,52 @@ function caisseRendre(w, refaire) {
     cases += `<button class="cs-c ${cl}" data-csj="${iso}" title="${iso.slice(8)}/${iso.slice(5, 7)} — ${csUsd(Rj.ca)} encaissés · ${Rj.f.page} paiement${Rj.f.page > 1 ? "s" : ""} ouvert${Rj.f.page > 1 ? "s" : ""}">
       <span class="n">${d}</span>${act ? `<b>${bqCourt(Rj.ca)}</b><small>${Rj.n}/${Rj.f.page}</small>` : ""}${Rj.refuses.length ? '<i class="pt"></i>' : ""}</button>`;
   }
-  // ── l'entonnoir ──
-  const F = R.f, max = Math.max(F.v, F.atc, F.page, F.paye, 1), lg = v => (v / max * 100).toFixed(1) + "%";
-  const vOk = !!(C.v && C.v.length);
-  const etape = (l, sl, v, sous, cl) => `<div class="cs-f"><div class="l">${l}<small>${sl}</small></div>
-      <div class="v">${v === null ? "—" : v.toLocaleString("fr-FR")}<small>${sous}</small></div>
-      <div class="cs-barre ${cl || ""}"><i style="width:${v ? lg(v) : "0%"}"></i></div></div>`;
-  const entonnoir = `<div class="cs-carte"><div class="cs-titre">L'entonnoir <span>${echap(nomJ)} · chaque étape et sa part de la précédente</span></div>
-      ${etape("Visites", "sessions sur la boutique (analytics Shopify)", vOk ? F.v : null, vOk ? "&nbsp;" : "pas encore lues")}
-      ${etape("Ajout au panier", "sessions avec un ajout (analytics Shopify)", vOk ? F.atc : null, vOk ? csPct(F.atc, F.v) + " des visites" : "&nbsp;")}
-      ${etape("Page de paiement", "paniers arrivés sur checkout.amysiaa.com", F.page, vOk ? csPct(F.page, F.atc) + " des paniers" : "&nbsp;")}
-      ${etape("Payé", "paiements réussis chez Slash", F.paye, csPct(F.paye, F.page) + " des pages de paiement", "paye")}
-      <div class="cs-note">Conversion de la période : <b>${vOk ? csPct(F.paye, F.v) : "—"}</b> des visites ont payé.
-        « Checking out » et « Purchased » restent à 0 chez Shopify : le paiement se fait sur notre caisse, pas sur la sienne.</div></div>`;
+  // ── l'entonnoir (30/11 : TOUT EN HAUT, à l'horizontale comme Shopify : taux de conversion en gros,
+  //    chaque étape en % des visites, et l'évolution par rapport à la période précédente de même durée) ──
+  const F = R.f, vOk = !!(C.v && C.v.length);
+  const nP = Pd.nbJours, avDeb = plusJours(deb, -nP), avFin = plusJours(deb, -1);
+  const avDates = []; for (let x = avDeb; x <= avFin; x = plusJours(x, 1)) avDates.push(x);
+  const Rp = caisseCalcul(C, avDates), Fp = Rp.f;
+  const prem1 = vOk ? C.v.reduce((m, r) => r[0] < m ? r[0] : m, "9999") : "9999";
+  const avVOk = vOk && avDeb >= prem1;                    // visites connues sur TOUTE la période d'avant
+  const ev = (c, p, ok) => {
+    if (ok === false || !p || !isFinite(c / p)) return "";
+    const r = (c - p) / p; if (Math.abs(r) < 0.0005) return `<em class="cs-ev">= 0 %</em>`;
+    return `<em class="cs-ev ${r > 0 ? "up" : "down"}">${r > 0 ? "↗" : "↘"} ${Math.round(Math.abs(r) * 100).toLocaleString("fr-FR")} %</em>`;
+  };
+  const tx = vOk && F.v ? F.paye / F.v : null, txP = avVOk && Fp.v ? Fp.paye / Fp.v : null;
+  const pv = x => vOk && F.v ? csPct(x, F.v) : "—";
+  const etapes = [
+    ["Visites", "Visites", F.v, Fp.v, avVOk, vOk],
+    ["Ajout au panier", "Panier", F.atc, Fp.atc, avVOk, vOk],
+    ["Page de paiement", "Paiement", F.page, Fp.page, true, true],
+    ["Payé", "Payé", F.paye, Fp.paye, true, true],
+  ];
+  // hauteurs : % des visites ; si les visites écrasent tout, leur barre est « coupée » (comme Shopify)
+  const H = 150, HB = H - 6, part = etapes.map(e => vOk && F.v ? e[2] / F.v : 0);
+  const reste = Math.max(part[1], part[2], part[3]), coupe = vOk && F.v && reste > 0 && reste * 2.6 < 1;
+  const haut = vOk && F.v ? part.map((x, i) => i === 0 ? HB : x ? Math.max(3, Math.min(HB, (coupe ? x / (reste * 2.6) : x) * HB)) : 0)
+    : (() => { const m = Math.max(F.page, F.paye, 1); return [0, 0, F.page / m * HB, F.paye / m * HB].map(x => x ? Math.max(3, x) : 0); })();
+  let svg = "";
+  for (let i = 0; i < 4; i++) {
+    const x0 = i * 100 + (i ? 4 : 0), x1 = i * 100 + 74, y = H - haut[i];
+    if (haut[i]) svg += `<rect x="${x0}" y="${y.toFixed(1)}" width="${x1 - x0}" height="${haut[i].toFixed(1)}" rx="3" fill="${i === 3 ? "var(--vert)" : "var(--accent)"}"/>`;
+    if (i < 3 && (haut[i] || haut[i + 1])) svg += `<polygon points="${x1},${y.toFixed(1)} ${(i + 1) * 100},${(H - haut[i + 1]).toFixed(1)} ${(i + 1) * 100},${H} ${x1},${H}" fill="var(--accent)" opacity=".22"/>`;
+    if (i) svg += `<line x1="${i * 100}" y1="0" x2="${i * 100}" y2="${H}" stroke="var(--bord)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+  }
+  if (coupe) svg += `<polyline points="0,${(H * .26).toFixed(1)} 74,${(H * .26).toFixed(1)}" stroke="var(--carte)" stroke-width="5" vector-effect="non-scaling-stroke" fill="none"/>`;
+  const libAv = nP === 1 ? (avDeb === plusJours(auj, -1) ? "hier" : "la veille") : `les ${nP} jours d'avant`;
+  const entonnoir = `<div class="cs-carte cs-ent">
+      <div class="cs-ent-tete"><div class="cs-titre">Taux de conversion <span>${echap(nomJ)} · visites → payé</span></div>
+        ${!(un && deb === auj) ? `<div class="cs-lib"><button data-csj0="1">↺ aujourd'hui</button></div>` : ""}</div>
+      <div class="cs-taux">${tx === null ? "—" : csPct(F.paye, F.v)} ${tx !== null && txP ? ev(tx, txP) : ""}</div>
+      <div class="cs-cols">${etapes.map(([lg, ct, v, vp, okP, okV], i) => `<div class="cs-col">
+          <div class="l"><span class="lg">${lg}</span><span class="ct">${ct}</span></div>
+          <div class="p">${!okV ? "—" : i === 0 ? (F.v ? "100 %" : "—") : pv(v)}</div>
+          <div class="n"><b>${okV ? v.toLocaleString("fr-FR") : "—"}</b>${okV ? ev(v, vp, okP) : ""}</div></div>`).join("")}</div>
+      <svg class="cs-svg" viewBox="0 0 400 ${H}" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>
+      <div class="cs-note">% = part des visites (comme Shopify) · flèches : comparé à ${libAv}${avVOk ? "" : " (visites d'avant pas encore lues)"}.
+        Visites et paniers : analytics Shopify · paiement et payé : notre caisse (chez Shopify, « Reached / Completed checkout » restent à 0).</div></div>`;
   // ── les paiements, un par un ──
   const quand = s => (un ? "" : csJour(s).slice(8) + "/" + csJour(s).slice(5, 7) + " ") + csHeure(s);
   const idc = id => `<span class="id" title="${echap(id)}">…${echap(String(id).slice(-8))}</span>`;
@@ -1715,35 +1766,41 @@ function caisseRendre(w, refaire) {
       ${e.msg ? `<br>« ${echap(e.msg)} »` : ""} <small>· ${csHeure(e.at)}${e.pays ? " · " + echap(e.pays) : ""}</small></div>`;
   const lReussi = x => `<div class="cs-l"><div class="h"><b>${csUsd(x.m)}</b><span class="q">${quand(x.paye || x.cree)}${x.cmd ? " · commande " + echap(x.cmd) : ""}</span>${idc(x.id)}</div>
       ${x.refus.length || x.fermes.length ? `<div class="x">${x.refus.length ? `<span class="cs-chip non">après ${x.refus.length} refus</span>` : ""}${x.fermes.length ? `<span class="cs-chip">après ${x.fermes.length} fenêtre${x.fermes.length > 1 ? "s" : ""} fermée${x.fermes.length > 1 ? "s" : ""}</span>` : ""}</div>` : ""}</div>`;
-  const lRefuse = x => `<div class="cs-l"><div class="h"><b>${csUsd(x.m)}</b><span class="q">ouvert ${quand(x.cree)}</span>${idc(x.id)}</div>
+  const lRefuse = x => `<div class="cs-l"><div class="h"><b>${csUsd(x.m)}</b><span class="q">arrivé ${quand(x.cree)}</span>${idc(x.id)}</div>
       <div class="x">${chipSlash(x)}${x.ss === "processing" ? '<span class="cs-chip moyen">l\'argent peut encore arriver — à vérifier chez Slash</span>' : ""}</div>
       ${x.refus.map(codeBrut).join("")}</div>`;
-  const lOuvert = x => `<div class="cs-l"><div class="h"><b>${csUsd(x.m)}</b><span class="q">ouvert ${quand(x.cree)}</span>${idc(x.id)}</div>
+  const lOuvert = x => `<div class="cs-l"><div class="h"><b>${csUsd(x.m)}</b><span class="q">arrivé ${quand(x.cree)}</span>${idc(x.id)}</div>
       <div class="x">${x.clic ? `<span class="cs-chip moyen">a appuyé sur « Pay now » à ${csHeure(x.clic)} — aucune réponse reçue</span>` : `<span class="cs-chip">n'a pas appuyé sur « Pay now »</span>`}${x.fermes.length ? `<span class="cs-chip">fenêtre fermée ×${x.fermes.length}</span>` : ""}${chipSlash(x)}</div></div>`;
   const lFerme = e => `<div class="cs-l"><div class="h"><b>${csUsd(e.m)}</b><span class="q">${quand(e.at)}</span>${idc(e.id)}</div>
       <div class="x">${e.p && e.p.ok ? `<span class="cs-chip ok">a payé ensuite${e.p.cmd ? " · " + echap(e.p.cmd) : ""}</span>` : `<span class="cs-chip">n'a pas payé</span>`}<span class="cs-code" style="color:var(--doux)">${echap(e.code)}</span></div></div>`;
   const bloc = (k, ic, cl, titre, sous, nb, liste, rendu) => `<details class="cs-d" data-csd="${k}" ${CS.ouv[k] ? "open" : ""}>
       <summary><span class="ic ${cl}">${ic}</span><span class="t">${titre}<small>${sous}</small></span><span class="nb">${nb}</span><span class="fl">›</span></summary>
       ${liste.length ? liste.map(rendu).join("") : `<div class="cs-rien">Aucun ${un ? "ce jour-là" : "sur cette période"}.</div>`}</details>`;
-  const paiements = `<div class="cs-carte"><div class="cs-titre">Les paiements <span>${echap(nomJ)} · heures de Houston</span></div>
-      ${bloc("reussis", "✓", "ok", "Réussis", "payés chez Slash · une commande Shopify chacun", `${R.reussis.length} · ${csUsd(R.ca)}`, R.reussis, lReussi)}
-      ${bloc("refuses", "✕", "non", "Refusés", "carte refusée ou paiement en échec · le code BRUT renvoyé", `${R.refuses.length}${R.refuses.length ? " · " + csUsd(R.mRefuses) : ""}`, R.refuses, lRefuse)}
-      ${bloc("fermes", "↩", "neutre", "Fenêtre Apple Pay / Google Pay fermée", "par la personne elle-même (payment_canceled) — ce n'est PAS un refus", `${R.fermes.length}`, R.fermes, lFerme)}
-      ${bloc("ouverts", "…", "moyen", "Ouverts, jamais payés", "page de paiement ouverte, aucun paiement ni refus reçu", `${R.ouverts.length}${R.ouverts.length ? " · " + csUsd(R.mOuverts) : ""}`, R.ouverts, lOuvert)}
-      <div class="cs-note">Le code d'un refus n'est connu que si la page de paiement l'a reçu ; sinon le paiement reste dans « Ouverts, jamais payés ».
-        L'API Slash ne donne ni la carte ni la raison d'un refus.</div></div>`;
+  const tot = F.page || 1, w3 = n => (n / tot * 100).toFixed(2) + "%";
+  const pl = (n, a, b) => n + " " + (n > 1 ? b : a);
+  const paiements = `<div class="cs-carte"><div class="cs-titre">Les ${pl(F.page, "personne arrivée", "personnes arrivées")} sur la page de paiement <span>${echap(nomJ)} · chacune est dans UNE case</span></div>
+      ${F.page ? `<div class="cs-rep"><i style="width:${w3(R.reussis.length)};background:var(--vert)"></i><i style="width:${w3(R.refuses.length)};background:var(--rouge)"></i><i style="width:${w3(R.ouverts.length)};background:var(--orange)"></i></div>
+      <div class="cs-leg"><span><i style="background:var(--vert)"></i><b>${R.reussis.length}</b> a payé</span><span><i style="background:var(--rouge)"></i><b>${R.refuses.length}</b> carte refusée / échec</span>
+        <span><i style="background:var(--orange)"></i><b>${R.ouverts.length}</b> parti${R.ouverts.length > 1 ? "s" : ""} sans payer</span></div>` : ""}
+      ${bloc("reussis", "✓", "ok", "A payé", "paiement réussi chez Slash · une commande Shopify chacun", `${R.reussis.length} · ${csUsd(R.ca)}`, R.reussis, lReussi)}
+      ${bloc("refuses", "✕", "non", "Carte refusée / échec", "le paiement n'est pas passé · le code BRUT renvoyé", `${R.refuses.length}${R.refuses.length ? " · " + csUsd(R.mRefuses) : ""}`, R.refuses, lRefuse)}
+      ${bloc("ouverts", "…", "moyen", "Parti sans payer", "arrivé sur la page de paiement, n'a pas payé · aucun refus reçu", `${R.ouverts.length}${R.ouverts.length ? " · " + csUsd(R.mOuverts) : ""}`, R.ouverts, lOuvert)}
+      ${bloc("fermes", "↩", "neutre", "En plus : fenêtre Apple Pay / Google Pay fermée", "un geste PENDANT le paiement, pas un paiement en plus · ce n'est PAS un refus, la personne a pu payer ensuite", `${R.fermes.length}`, R.fermes, lFerme)}
+      <div class="cs-note">Touche une case pour voir le détail. Le code d'un refus n'est connu que si la page de paiement l'a reçu ; sinon la personne est
+        dans « Parti sans payer ». L'API Slash ne donne ni la carte ni la raison d'un refus.</div></div>`;
   const majL = C.maj ? new Date(C.maj).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Chicago" }) : "—";
   w.innerHTML = `<div class="cs">
+      ${entonnoir}
       <div class="cs-haut">
         <div class="cs-carte">
-          <div class="cs-lib"><span>${echap(nomJ)} · ${echap(C.nom || "")} · encaissé</span>${!(un && deb === auj) ? `<button data-csj0="1">↺ aujourd'hui</button>` : ""}</div>
+          <div class="cs-lib"><span>${echap(nomJ)} · ${echap(C.nom || "")} · encaissé</span></div>
           <div class="cs-gros">${csUsd(R.ca)}</div>
-          <div class="cs-sous">${R.n} paiement${R.n > 1 ? "s" : ""} réussi${R.n > 1 ? "s" : ""}${R.n ? " · panier " + csUsd(R.ca / R.n) : ""} · ${F.page} page${F.page > 1 ? "s" : ""} de paiement ouverte${F.page > 1 ? "s" : ""}<br>${shopL}</div>
+          <div class="cs-sous">${R.n} paiement${R.n > 1 ? "s" : ""} réussi${R.n > 1 ? "s" : ""}${R.n ? " · panier " + csUsd(R.ca / R.n) : ""}<br>${shopL}</div>
           <div class="cs-cpt">
-            <span><i class="ic ok">✓</i><b>${R.reussis.length}</b> réussi${R.reussis.length > 1 ? "s" : ""}</span>
+            <span><i class="ic ok">✓</i><b>${R.reussis.length}</b> a payé</span>
             <span><i class="ic non">✕</i><b>${R.refuses.length}</b> refusé${R.refuses.length > 1 ? "s" : ""}</span>
+            <span><i class="ic moyen">…</i><b>${R.ouverts.length}</b> parti${R.ouverts.length > 1 ? "s" : ""} sans payer</span>
             <span><i class="ic neutre">↩</i><b>${R.fermes.length}</b> fenêtre${R.fermes.length > 1 ? "s" : ""} fermée${R.fermes.length > 1 ? "s" : ""}</span>
-            <span><i class="ic moyen">…</i><b>${R.ouverts.length}</b> jamais payé${R.ouverts.length > 1 ? "s" : ""}</span>
           </div>
         </div>
         <div class="cs-carte">
@@ -1754,7 +1811,6 @@ function caisseRendre(w, refaire) {
             Touche un jour, puis un 2e pour une période.</div>
         </div>
       </div>
-      ${entonnoir}
       ${paiements}
       <div class="cs-src">Caisse : sa base lue en lecture seule par le robot (aucune donnée personnelle), statut Slash relu par la caisse elle-même ·
         visites et paniers : analytics Shopify (~10 min) · journées et heures de Houston · lu à ${majL} (Houston).</div>
@@ -2799,6 +2855,9 @@ function organiserPages() {
     const i = Math.round(pages.scrollLeft / (pages.clientWidth || 1));
     btns.forEach((b, k) => b.classList.toggle("actif", k === i));
     // les périodes ne servent qu'à Compta et Ads — et pas à Compta en mode All (la vue a son propre « Ce mois / Mois dernier »)
+    // 30/11 : en ARRIVANT sur Caisse (7e page) → aujourd'hui et paiements repliés, à chaque fois
+    if (i === 6 && window._pageAvant !== 6 && D) { csRemettreAujourdhui(); rendreCaisseM(); }
+    window._pageAvant = i;
     const bout = document.body.classList.contains("mode-bout");
     // 30/11 : en mode boutique, Ads a son propre choix de période (sur la section) → pas la barre du haut
     const sansPer = i > 1 || (i === 1 && (document.body.classList.contains("mode-all") || bout)) || (i === 0 && bout);
