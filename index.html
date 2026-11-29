@@ -706,7 +706,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v56";
+const VERSION = "v57";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1741,7 +1741,7 @@ function caisseRendre(w, refaire) {
   let svg = "";
   for (let i = 0; i < 4; i++) {
     const x0 = i * 100 + (i ? 4 : 0), x1 = i * 100 + 74, y = H - haut[i];
-    if (haut[i]) svg += `<rect x="${x0}" y="${y.toFixed(1)}" width="${x1 - x0}" height="${haut[i].toFixed(1)}" rx="3" fill="${i === 3 ? "var(--vert)" : "var(--accent)"}"/>`;
+    if (haut[i]) svg += `<rect x="${x0}" y="${y.toFixed(1)}" width="${x1 - x0}" height="${haut[i].toFixed(1)}" rx="3" fill="var(--accent)"/>`;   // 30/11 : TOUTES de la même couleur (un vert sur « Payé » faisait croire que c'était bien)
     if (i < 3 && (haut[i] || haut[i + 1])) svg += `<polygon points="${x1},${y.toFixed(1)} ${(i + 1) * 100},${(H - haut[i + 1]).toFixed(1)} ${(i + 1) * 100},${H} ${x1},${H}" fill="var(--accent)" opacity=".22"/>`;
     if (i) svg += `<line x1="${i * 100}" y1="0" x2="${i * 100}" y2="${H}" stroke="var(--bord)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
   }
