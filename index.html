@@ -671,7 +671,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v53";
+const VERSION = "v54";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1529,14 +1529,15 @@ function rendreBoutiqueSeule() {
   if (!BS.ym) BS.ym = dernYm;
   if (!BS.a) { BS.a = auj; BS.b = auj; }
   const deb = BS.a, finP = BS.b || BS.a;
-  const pinB = !!B.pubTf;
+  const pinB = (B.tfCanaux || []).includes("pinterest") || (!B.tfCanaux && !!B.pubTf);
+  const metaB = (B.tfCanaux || []).includes("facebook");   // 29/11 : Meta branché (Amysiaa), lecture seule
   const lg = (l, v) => `<div class="ligne"><div class="nom"><div class="t">${l}</div></div><div class="chiffres"><b>${v}</b></div></div>`;
   const pasConnu = `<span style="color:var(--tres-doux)">pas encore connu</span>`;
   const lignes = a => `
     ${lg("Chiffre d'affaires <small>Shopify, payé, remboursements déduits</small>", eur(a.ca))}
     ${lg("Commandes", a.n + (a.n ? ` <small style="display:inline;color:var(--tres-doux)">· panier ${eur(a.ca / a.n)}</small>` : ""))}
     ${lg("Pub Pinterest", pinB ? eur(a.pin) : `<span style="color:var(--tres-doux)">pas branchée</span>`)}
-    ${lg("Pub Meta", `<span style="color:var(--tres-doux)">pas branchée</span>`)}
+    ${lg("Pub Meta", metaB ? eur(a.meta) : `<span style="color:var(--tres-doux)">pas branchée</span>`)}
     ${lg("Frais de paiement", a.fraisInconnus ? `<span style="color:var(--tres-doux)">pas connus</span>` : eur(a.frais))}
     ${lg("Coût fournisseur <small>pas de barème : jamais estimé</small>", pasConnu)}
     ${lg(`Après pub${a.fraisInconnus ? "" : " et frais"} <small>avant coût fournisseur — ce n'est pas un bénéfice</small>`, eur(a.reste))}
@@ -1570,13 +1571,13 @@ function rendreBoutiqueSeule() {
     <div class="bqj" id="bsj">
       <div class="bqm-lib">${nomJ} · ${echap(B.nom)}</div>
       <div class="bqm-gros" style="color:var(--texte)">${eur(a1.ca)}</div>
-      <div class="bqm-sous">${a1.n} commande${a1.n > 1 ? "s" : ""} · pub ${pinB ? eur(a1.pub) : "pas branchée"} · ROAS ${a1.pub ? num(a1.roas) : "—"}</div>
+      <div class="bqm-sous">${a1.n} commande${a1.n > 1 ? "s" : ""} · pub ${pinB || metaB ? eur(a1.pub) : "pas branchée"} · ROAS ${a1.pub ? num(a1.roas) : "—"}</div>
       ${lignes(a1)}
     </div>
     <div class="bqm-mois-tete">Le mois · ${Pm.lib}</div>
     ${lignes(am)}
     <div class="bqm-src">${echap(B.nom)} : CA, commandes et frais lus sur Shopify toutes les 5 minutes (payées, hors test) ·
-      pub : ${pinB ? echap(B.pubTf) : "aucun compte pub relié"} · journées de Houston. Abonnements et THB : au global, dans « 🌐 All ».</div>`;
+      pub : ${pinB || metaB ? echap(B.pubTf) : "aucun compte pub relié"} · journées de Houston. Abonnements et THB : au global, dans « 🌐 All ».</div>`;
   w.querySelectorAll("button[data-bsmois]").forEach(b => b.onclick = () => {
     const d = new Date(BS.ym + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + +b.dataset.bsmois);
     BS.ym = d.toISOString().slice(0, 7);
