@@ -709,7 +709,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v58";
+const VERSION = "v59";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1479,7 +1479,7 @@ function tfCalcul(bid, dates, canal, T) {
       L[k] = { k, canal: c, ad, campId, campNom: nomCampagne(c, campId) || campNom || "campagne inconnue",
         nom: a ? a.n : ad ? "pub " + ad + " (inconnue du compte)" : (camp ? "dépense non répartie par pub" : "pub non identifiée (pas d'utm_content)"),
         st: a ? a.st : "", ss: a ? a.ss : "", pb: a ? a.pb : "", reste: !ad && !!camp,
-        sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0 };
+        sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0, vM: 0, vMF: 0 };
     }
     return L[k];
   };
@@ -1509,15 +1509,37 @@ function tfCalcul(bid, dates, canal, T) {
     if (o.ref) return "venue d'un site : " + o.ref;
     return "directe / sans trace";
   };
-  for (const o of tfCommandes(T, bid)) {
-    if (!ds.has(o.d)) continue;
-    tot.ca += o.ca; tot.n += 1; parJour[o.d].caShopTf += o.ca;
-    const dc = tfClic(o.l), pc = o.f ? tfClic(o.f) : dc;
-    if (dc && garde(dc.canal)) { const x = ligne(dc.canal, dc.ad, "", dc.campNom); x.v += 1; x.ca += o.ca; parJour[o.d].v += 1; parJour[o.d].ca += o.ca; }
-    else { NA.v += 1; NA.ca += o.ca; parJour[o.d].na += o.ca; const k = cause(o); NA.causes[k] = (NA.causes[k] || 0) + o.ca; }
-    if (pc && garde(pc.canal)) { const x = ligne(pc.canal, pc.ad, "", pc.campNom); x.vF += 1; x.caF += o.ca; }
-    else { NA.vF += 1; NA.caF += o.ca; }
+  const cmds = tfCommandes(T, bid).filter(o => ds.has(o.d));
+  /* 01/12 (retour propriétaire : « une vente sans clic pub, alors qu'elle vient d'une pub ») : une commande
+     arrivée SANS AUCUNE trace chez nous (ni lien pub, ni site d'origine — ex. #1002 du 29/11) prend la pub
+     où Meta DÉCLARE un achat le même jour (fuseau du compte pub = Chicago = nos journées). Les achats que
+     Meta déclare sur une pub déjà reliée par notre lien sont d'abord retirés (c'est la même vente).
+     Le nombre de ventes et le CA restent ceux de Shopify : Meta ne sert qu'à nommer la pub. */
+  const M = {};
+  for (const r of ((T.mach || {})[bid] || [])) { const [d, camp, ad, n, v] = r;
+    if (ds.has(d) && n > 0 && ad) (M[d] ||= []).push({ camp, ad, n, v: v || 0, reste: n }); }
+  for (const o of cmds) { const dc = tfClic(o.l);
+    if (dc && dc.canal === "facebook" && dc.ad) { const m = (M[o.d] || []).find(m => m.ad === dc.ad && m.reste > 0); if (m) m.reste -= 1; } }
+  const viaMeta = new Map();
+  for (const o of cmds.slice().sort((a, b) => b.ca - a.ca)) {
+    if (tfClic(o.l) || (o.f && tfClic(o.f)) || tfCanalDe(o.l.src) || o.ref) continue;   // une trace chez nous : elle seule compte
+    const cands = (M[o.d] || []).filter(m => m.reste > 0); if (!cands.length) continue;
+    const m = cands.find(m => Math.abs(m.v / m.n - o.ca) < 0.02) || cands.sort((a, b) => b.reste - a.reste)[0];
+    m.reste -= 1; viaMeta.set(o, { canal: "facebook", ad: m.ad, campNom: "", meta: true });
   }
+  const ventes = [];
+  for (const o of cmds) {
+    tot.ca += o.ca; tot.n += 1; parJour[o.d].caShopTf += o.ca;
+    const vm = viaMeta.get(o) || null;
+    const dc = tfClic(o.l) || vm, pc = vm || (o.f ? tfClic(o.f) : dc);
+    const vte = { nom: o.nom, d: o.d, ca: o.ca, meta: !!vm, l: null, f: null, cause: "" };
+    if (dc && garde(dc.canal)) { const x = ligne(dc.canal, dc.ad, "", dc.campNom); x.v += 1; x.ca += o.ca; if (vm) x.vM += 1; vte.l = x; parJour[o.d].v += 1; parJour[o.d].ca += o.ca; }
+    else { NA.v += 1; NA.ca += o.ca; parJour[o.d].na += o.ca; const k = cause(o); NA.causes[k] = (NA.causes[k] || 0) + o.ca; vte.cause = k; }
+    if (pc && garde(pc.canal)) { const x = ligne(pc.canal, pc.ad, "", pc.campNom); x.vF += 1; x.caF += o.ca; if (vm) x.vMF += 1; vte.f = x; }
+    else { NA.vF += 1; NA.caF += o.ca; }
+    ventes.push(vte);
+  }
+  ventes.sort((a, b) => b.d.localeCompare(a.d) || String(b.nom).localeCompare(String(a.nom), "fr", { numeric: true }));
   // campagnes → leurs pubs (les pubs du catalogue sans dépense ni vente restent visibles)
   // (les pubs archivées n'apparaissent que si elles ont dépensé ou vendu sur la période)
   for (const c of Object.keys(cat)) if (garde(c) && cat[c]) for (const ad of Object.keys(cat[c].ads || {}))
@@ -1526,19 +1548,66 @@ function tfCalcul(bid, dates, canal, T) {
   for (const x of Object.values(L)) {
     const k = x.canal + "|" + (x.campId || x.campNom);
     const cc = C[k] ||= { k, canal: x.canal, id: x.campId, nom: x.campNom,
-      st: x.campId ? ((((cat[x.canal] || {}).camps || {})[x.campId]) || {}).ss || "" : "", lignes: [], sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0 };
-    cc.lignes.push(x); for (const m of ["sp", "im", "cl", "v", "ca", "vF", "caF", "s", "atc", "chk"]) cc[m] += x[m];
+      st: x.campId ? ((((cat[x.canal] || {}).camps || {})[x.campId]) || {}).ss || "" : "", lignes: [], sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0, vM: 0, vMF: 0 };
+    cc.lignes.push(x); for (const m of ["sp", "im", "cl", "v", "ca", "vF", "caF", "s", "atc", "chk", "vM", "vMF"]) cc[m] += x[m];
   }
   const camps = Object.values(C).sort((a, b) => b.sp - a.sp || b.ca - a.ca);
-  for (const c of camps) c.lignes.sort((a, b) => (a.reste - b.reste) || b.sp - a.sp || b.ca - a.ca || a.nom.localeCompare(b.nom));
+  // 01/12 (« tu mets la pub là où il y a eu des ventes ») : dans une campagne, les pubs qui ont vendu en premier
+  for (const c of camps) c.lignes.sort((a, b) => (a.reste - b.reste) || (b.v + b.vF) - (a.v + a.vF) || b.sp - a.sp || b.ca - a.ca || a.nom.localeCompare(b.nom));
   const pub = { sp: 0, v: 0, ca: 0, vF: 0, caF: 0, im: 0, cl: 0, s: 0, atc: 0, chk: 0 };
   for (const c of camps) for (const m of Object.keys(pub)) pub[m] += c[m];
   // le CA Shopify de la même période, lu dans le blob principal (bjours) : la preuve
   const J = ((D.boutiques || {}).jours || {})[bid] || {};
   let caShop = 0, nShop = 0; for (const d of dates) { caShop += (J[d] || {}).ca || 0; nShop += (J[d] || {}).n || 0; parJour[d].caShop = (J[d] || {}).ca || 0; }
   const somme = pub.ca + NA.ca, sommeF = pub.caF + NA.caF;
-  return { camps, NA, pub, tot, caShop, nShop, somme, sommeF, parJour,
+  return { camps, NA, pub, tot, caShop, nShop, somme, sommeF, parJour, ventes,
     juste: Math.abs(somme - caShop) < 0.01 && Math.abs(sommeF - caShop) < 0.01 && tot.n === nShop };
+}
+/* 01/12 : « D'où viennent les ventes » — chaque vente de la période → SA pub (le même écran sur les deux
+   apps). money = le format d'argent de l'app ; apercu = l'attribut qui ouvre l'aperçu Meta (Rise :
+   data-tfapercu, mobile : data-baap). */
+function tfVentesHtml(R, prem, money, apercu) {
+  tfvStyle();
+  const V = R.ventes || [];
+  if (!V.length) return `<div class="tfv"><div class="tfv-t">D'où viennent les ventes <span>aucune vente sur la période</span></div></div>`;
+  const pub = x => {
+    if (!x) return "";
+    const voir = x.canal === "facebook" && /^\d{6,}$/.test(x.ad || "");
+    return `<span class="tfv-pub${voir ? " voir" : ""}" ${voir ? `${apercu}="${echap(x.ad)}" title="Voir la pub comme sur Facebook"` : ""}>${voir ? '<i class="oeil">▶</i>' : ""}<b>${echap(x.nom)}</b><small>${echap(x.campNom)}</small></span>`;
+  };
+  const lig = v => {
+    const x = prem ? v.f : v.l;
+    const src = x ? (v.meta ? `<em class="tfv-meta" title="Aucun lien pub enregistré par la boutique pour cette commande : c'est Meta qui déclare l'achat sur cette pub ce jour-là">selon Meta</em>`
+      : `<em class="tfv-utm">lien de la pub</em>`) : `<em class="tfv-na">sans clic pub · ${echap(v.cause || "directe / sans trace")}</em>`;
+    return `<div class="tfv-l"><span class="tfv-c"><b>${echap(v.nom)}</b><small>${ddmm(v.d)} · ${money(v.ca)}</small></span><span class="tfv-f">→</span>
+      <span class="tfv-d">${x ? pub(x) : ""}${src}</span></div>`;
+  };
+  return `<div class="tfv"><div class="tfv-t">D'où viennent les ventes <span>${V.length} vente${V.length > 1 ? "s" : ""} · ${prem ? "premier" : "dernier"} clic</span></div>${V.map(lig).join("")}</div>`;
+}
+function tfvStyle() {
+  if (document.getElementById("tfv-style")) return;
+  const st = document.createElement("style"); st.id = "tfv-style";
+  st.textContent = `
+  .tfv{display:flex;flex-direction:column;gap:6px;margin-top:12px;min-width:0}
+  .tfv-t{font-size:13.5px;font-weight:700;color:var(--texte);display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+  .tfv-t span{font-size:12px;font-weight:400;color:var(--doux)}
+  .tfv-l{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--bord);border-radius:14px;background:var(--fond);min-width:0}
+  .tfv-c{display:flex;flex-direction:column;line-height:1.25;white-space:nowrap}
+  .tfv-c b{font-size:14px;color:var(--texte)}.tfv-c small{font-size:12px;color:var(--doux)}
+  .tfv-f{color:var(--tres-doux);font-size:15px}
+  .tfv-d{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+  .tfv-pub{display:flex;flex-direction:column;line-height:1.25;min-width:0;max-width:100%}
+  .tfv-pub b{font-size:13.5px;color:var(--texte);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tfv-pub small{font-size:11.5px;color:var(--doux);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tfv-pub.voir{cursor:pointer;padding-left:22px;position:relative}
+  .tfv-pub.voir .oeil{position:absolute;left:0;top:50%;transform:translateY(-50%);font-style:normal;font-size:10px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:var(--accent-fond);color:var(--accent)}
+  .tfv-pub.voir:hover b{text-decoration:underline}
+  .tfv-d em{font-style:normal;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .tfv-meta{background:var(--accent-fond);color:var(--accent);border:1px solid var(--accent-bord)}
+  .tfv-utm{background:var(--carte2,var(--carte));color:var(--doux);border:1px solid var(--bord)}
+  .tfv-na{background:none;color:var(--doux);border:1px dashed var(--bord);white-space:normal !important}
+  .tf-meta-m{font-style:normal;font-size:11px;font-weight:600;color:var(--accent);margin-left:6px;white-space:nowrap}`;
+  document.head.appendChild(st);
 }
 /* ═══ Caisse (30/11) — la caisse maison d'Amysiaa (checkout.amysiaa.com, paiement Slash via Whop).
    Shopify ne voit pas l'étape paiement (« Checking out 0 / Purchased 0 ») : cet onglet la montre.
@@ -2217,16 +2286,19 @@ function rendreAdsBout() {
       <summary><div class="t"><b>${echap(c.nom)}</b><small>${echap(TF_NOMS_CANAUX[c.canal] || c.canal)} · ${eur2(c.sp)} · ${fmt(V(c))} cmd · ROAS ${roas(c)}</small></div>${baStatut("", c.st)}<span class="fl">›</span></summary>
       ${c.lignes.map(x => {
         const voir = x.canal === "facebook" && /^\d{6,}$/.test(x.ad || "");
-        return `<div class="ba-ad${voir ? " voir" : ""}" ${voir ? `data-baap="${echap(x.ad)}"` : ""}><div class="h">${voir ? '<i class="oeil">▶</i>' : ""}<b>${echap(x.nom)}</b>${baStatut(x.st, x.ss)}</div>${met(x)}</div>`;
+        const vm = prem ? x.vMF : x.vM;
+        return `<div class="ba-ad${voir ? " voir" : ""}" ${voir ? `data-baap="${echap(x.ad)}"` : ""}><div class="h">${voir ? '<i class="oeil">▶</i>' : ""}<b>${echap(x.nom)}</b>${vm ? `<em class="tf-meta-m">${vm} selon Meta</em>` : ""}${baStatut(x.st, x.ss)}</div>${met(x)}</div>`;
       }).join("")}</details>`).join("");
   const NA = R.NA, naCa = prem ? NA.caF : NA.ca, naV = prem ? NA.vF : NA.v;
   w.innerHTML = `<div class="ba-ctl">${perBarre(BA.ps)}${seg("c", [["tous", "All"], ...canauxB.map(c => [c, TF_NOMS_CANAUX[c] || c])], BA.canal)}
       ${seg("a", [["dernier", "Dernier clic"], ["premier", "Premier clic"]], BA.attr)}</div>
     ${alertes}${tuiles}
+    ${tfVentesHtml(R, prem, eur2, "data-baap")}
     ${campsH || `<div class="vide-msg">Aucune campagne active ni dépense sur cette période.</div>`}
     <div class="ba-src">Ventes sans clic pub (directes, organiques…) : <b>${fmt(naV)}</b> · ${eur2(naCa)} — pas dans les lignes ci-dessus.<br>
       Dépense, impressions, clics : l'API ${echap(canauxB.map(c => TF_NOMS_CANAUX[c] || c).join(" + "))} (lecture seule, ~10 min) ·
-      ajouts au panier : analytics Shopify (jamais le chiffre de la plateforme) · ventes : commandes Shopify, ${prem ? "premier" : "dernier"} clic ·
+      ajouts au panier : analytics Shopify (jamais le chiffre de la plateforme) · ventes : commandes Shopify, ${prem ? "premier" : "dernier"} clic
+      (« selon Meta » = vente arrivée sans aucune trace chez nous, rangée sur la pub où Meta déclare l'achat ce jour-là) ·
       journées de Houston. Appuie sur une pub Meta (▶) pour la voir comme sur Facebook.</div>`;
   perBrancher(w, BA.ps, rendreAdsBout);
   w.querySelectorAll("[data-bac]").forEach(b => b.onclick = () => { BA.canal = b.dataset.bac; rendreAdsBout(); });
