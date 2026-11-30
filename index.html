@@ -562,7 +562,7 @@
 <div id="tableau" class="cache">
   <header>
     <select class="boutique" id="boutique" title="Boutique">
-      <option value="all">🌐 All</option>
+      <option value="all">🌐 Toutes les boutiques</option>
       <option value="saintmuse" selected>🛍️ Saint Muse</option>
       <option value="amysiaa">🛍️ Amysiaa</option>
       <option value="romyrosia">🛍️ Romyrosia</option>
@@ -629,6 +629,12 @@
       <div><i style="background:var(--vert)"></i>profit</div>
       <div><i style="background:var(--tres-doux)"></i>équilibre</div>
     </div>
+  </section>
+
+  <!-- 01/12 : les courbes d'évolution (CA, marge $, marge %, ROAS, pub) — calcul + écran partagés avec Rise Studio -->
+  <section id="sec-evol">
+    <h2>Évolution <span id="evol-lib"></span></h2>
+    <div id="evol"></div>
   </section>
 
   <section>
@@ -709,7 +715,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v59";
+const VERSION = "v60";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -873,6 +879,8 @@ function rendre() {
   // gros calendrier toujours affiché ni la barre de périodes du haut (« pas un calendrier balèze »)
   const datesAds = perDates(ADP);
   const c = classe(a);
+  { const g = grDashSaintMuse(dates), ev = $("#evol");   // 01/12 : courbes d'évolution (partagées avec Rise Studio)
+    if (ev) { ev.innerHTML = g.html; $("#evol-lib").textContent = grLib(g.jours, dates); } }
   // La journée de Chicago en cours (démarre à 13 h, heure de Bangkok) n'a pas de verdict :
   // le matin à Bangkok elle est encore vide, et « juste à l'équilibre » sur des zéros trompe.
   const tt = toutesLesDates(), encours = dates.length === 1 && dates[0] === tt[tt.length - 1];
@@ -2020,6 +2028,162 @@ function perStyle() {
   .per-ok{margin-top:10px;width:100%;border:0;background:var(--accent);color:var(--sur-accent);border-radius:12px;padding:10px;font:inherit;font-weight:700;cursor:pointer}`;
   document.head.appendChild(s);
 }
+/* ═══ 01/12 (demande propriétaire : « des graphiques pour voir l'évolution ») — courbes par jour,
+   PARTAGÉES : Tableau de bord (chaque boutique + toutes les boutiques) et Triple Free, web ET mobile.
+   Une courbe = UN chiffre (jamais deux échelles sur un même graphique), même couleur partout
+   (l'accent de l'app), 0 toujours visible, un jour sans donnée = un trou (jamais un 0 inventé).
+   Survol / appui : la date et la valeur du jour. ═══ */
+/* Les jours d'un graphique : la période choisie si elle fait au moins 7 jours, sinon les 30 derniers
+   jours jusqu'à la fin de la période ; on démarre au 1er jour qui a quelque chose (actif). */
+function grJours(dates, actif) {
+  const t = toutesLesDates(), fin = dates[dates.length - 1] || t[t.length - 1];
+  let j = dates.length >= 7 ? dates.slice() : t.filter(d => d <= fin).slice(-30);
+  if (actif) { const k = j.findIndex(actif); j = k < 0 ? j.slice(-7) : j.slice(Math.min(k, Math.max(0, j.length - 2))); }
+  return j;
+}
+function grLib(jours, dates) {
+  if (!jours.length) return "";
+  const p = jours.length === 1 ? ddmm(jours[0]) : "du " + ddmm(jours[0]) + " au " + ddmm(jours[jours.length - 1]);
+  return dates.length >= 7 ? "période choisie, " + p : p + " · les derniers jours, pour voir l'évolution";
+}
+/* s = { nom, v: [nombre | null par jour], f: format, tot: le chiffre de l'en-tête, sous: sa légende } */
+function grCourbe(jours, s) {
+  const W = 300, H = 92, n = jours.length, v = s.v;
+  const ok = v.filter(x => x != null && isFinite(x));
+  const mx = Math.max(0, ...ok), mn = Math.min(0, ...ok), et = (mx - mn) || 1;
+  const Y = x => 6 + (1 - (x - mn) / et) * (H - 12), X = i => n > 1 ? i / (n - 1) * W : W / 2;
+  let ligne = "", aire = "", seg = [];
+  const ferme = () => { if (!seg.length) return;
+    ligne += "M" + seg.map(([x, y]) => x.toFixed(1) + " " + y.toFixed(1)).join("L");
+    if (seg.length > 1) aire += "M" + seg[0][0].toFixed(1) + " " + Y(0).toFixed(1) + "L" + seg.map(([x, y]) => x.toFixed(1) + " " + y.toFixed(1)).join("L")
+      + "L" + seg[seg.length - 1][0].toFixed(1) + " " + Y(0).toFixed(1) + "Z";
+    seg = []; };
+  v.forEach((x, i) => { if (x == null || !isFinite(x)) ferme(); else seg.push([X(i), Y(x)]); });
+  ferme();
+  const seul = ok.length === 1 ? (() => { const i = v.findIndex(x => x != null && isFinite(x));
+    return `<i class="gr-pt gr-seul" style="left:${(X(i) / W * 100).toFixed(2)}%;top:${(Y(v[i]) / H * 100).toFixed(2)}%"></i>`; })() : "";
+  const yp = v.map(x => x == null || !isFinite(x) ? "" : (Y(x) / H * 100).toFixed(2)).join(",");
+  const txt = v.map(x => x == null || !isFinite(x) ? "pas de donnée" : s.f(x)).join("|");
+  return `<div class="gr">
+    <div class="gr-t"><span>${echap(s.nom)}</span><b>${s.tot}</b><small>${echap(s.sous || "")}</small></div>
+    <div class="gr-z" data-n="${n}" data-d="${jours.join(",")}" data-y="${yp}" data-t="${echap(txt)}">
+      <span class="gr-y">${ok.length ? echap(s.f(mx)) : ""}</span>
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+        ${mn < 0 ? `<line x1="0" x2="${W}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" class="gr-zero"/>` : ""}
+        <line x1="0" x2="${W}" y1="${(H - 6).toFixed(1)}" y2="${(H - 6).toFixed(1)}" class="gr-base"/>
+        <path d="${aire}" class="gr-aire"/><path d="${ligne}" class="gr-trait"/></svg>
+      ${seul}<i class="gr-cur"></i><i class="gr-pt gr-pt-h"></i><div class="gr-tip"><small></small><b></b></div>
+    </div>
+    <div class="gr-x"><span>${n ? ddmm(jours[0]) : ""}</span><span>${n > 1 ? ddmm(jours[n - 1]) : ""}</span></div>
+  </div>`;
+}
+function grGrille(jours, series) { grStyle(); grBrancher(); return `<div class="gr-grille">${series.map(s => grCourbe(jours, s)).join("")}</div>`; }
+function grBrancher() {
+  if (window.__grOk) return; window.__grOk = true;
+  const bouge = e => {
+    const z = e.target && e.target.closest ? e.target.closest(".gr-z") : null;
+    document.querySelectorAll(".gr-z.on").forEach(x => { if (x !== z) x.classList.remove("on"); });
+    if (!z) return;
+    const r = z.getBoundingClientRect(), n = +z.dataset.n; if (!n || !r.width) return;
+    const i = n > 1 ? Math.max(0, Math.min(n - 1, Math.round((e.clientX - r.left) / r.width * (n - 1)))) : 0;
+    const d = z.dataset.d.split(","), t = z.dataset.t.split("|"), y = z.dataset.y.split(",");
+    const xp = n > 1 ? i / (n - 1) * 100 : 50;
+    z.classList.add("on");
+    z.querySelector(".gr-cur").style.left = xp + "%";
+    const pt = z.querySelector(".gr-pt-h");
+    pt.style.visibility = y[i] === "" ? "hidden" : "visible";
+    if (y[i] !== "") { pt.style.left = xp + "%"; pt.style.top = y[i] + "%"; }
+    const tip = z.querySelector(".gr-tip");
+    tip.querySelector("small").textContent = ddmm(d[i]); tip.querySelector("b").textContent = t[i];
+    tip.style.left = Math.max(18, Math.min(82, xp)) + "%";
+  };
+  document.addEventListener("pointermove", bouge, { passive: true });
+  document.addEventListener("pointerdown", bouge, { passive: true });
+}
+function grStyle() {
+  if (document.getElementById("gr-style")) return;
+  const st = document.createElement("style"); st.id = "gr-style";
+  st.textContent = `
+  .gr-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;min-width:0}
+  @media (max-width:560px){.gr-grille{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+  .gr{background:var(--fond);border:1px solid var(--bord);border-radius:16px;padding:10px 12px 8px;min-width:0}
+  .gr-t{display:flex;flex-direction:column;gap:1px;margin-bottom:6px;min-width:0}
+  .gr-t span{font-size:12px;color:var(--doux);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gr-t b{font-size:18px;font-weight:800;color:var(--texte);letter-spacing:-.01em;white-space:nowrap}
+  .gr-t small{font-size:11px;color:var(--tres-doux);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gr-z{position:relative;height:92px;touch-action:pan-y;cursor:crosshair}
+  .gr-z svg{width:100%;height:100%;display:block;overflow:visible}
+  .gr-trait{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+  .gr-aire{fill:var(--accent);opacity:.1}
+  .gr-base{stroke:var(--bord);stroke-width:1;vector-effect:non-scaling-stroke}
+  .gr-zero{stroke:var(--tres-doux);stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
+  .gr-y{position:absolute;top:-2px;right:0;font-size:10.5px;color:var(--tres-doux);pointer-events:none}
+  .gr-x{display:flex;justify-content:space-between;font-size:10.5px;color:var(--tres-doux);margin-top:3px}
+  .gr-cur{position:absolute;top:0;bottom:0;width:1px;background:var(--tres-doux);display:none;pointer-events:none}
+  .gr-pt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--carte);pointer-events:none}
+  .gr-pt-h{display:none}
+  .gr-tip{position:absolute;top:-6px;transform:translate(-50%,-100%);background:var(--texte);color:var(--carte);border-radius:8px;padding:4px 8px;
+    font-size:11.5px;white-space:nowrap;display:none;pointer-events:none;z-index:5;text-align:center;line-height:1.25}
+  .gr-tip small{display:block;font-size:10.5px;opacity:.75}.gr-tip b{font-weight:700}
+  .gr-z.on .gr-cur,.gr-z.on .gr-tip{display:block}
+  .gr-z.on .gr-pt-h{display:block}`;
+  document.head.appendChild(st);
+}
+const grUsd = x => (x < 0 ? "−" : "") + "$" + Math.abs(x).toLocaleString("fr-FR", { maximumFractionDigits: Math.abs(x) < 100 ? 2 : 0 });
+const grPct = x => x.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %";
+const grX = x => x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const grN = x => Math.round(x).toLocaleString("fr-FR");
+/* Saint Muse : la marge est connue (barème fournisseur) */
+function grDashSaintMuse(dates) {
+  const jours = grJours(dates, d => { const a = agreger([d]); return a.ca || a.spend; });
+  const A = jours.map(d => agreger([d])), T = agreger(jours);
+  return { jours, html: grGrille(jours, [
+    { nom: "Chiffre d'affaires", v: A.map(a => a.ca), f: grUsd, tot: grUsd(T.ca), sous: grN(T.n) + " commande" + (T.n > 1 ? "s" : "") },
+    { nom: "Marge en $", v: A.map(a => a.contribution), f: grUsd, tot: grUsd(T.contribution), sous: "CA − pub − produits − frais" },
+    { nom: "Marge en %", v: A.map(a => a.ca ? a.marge * 100 : null), f: grPct, tot: T.ca ? grPct(T.marge * 100) : "—", sous: "de la marge sur le CA" },
+    { nom: "ROAS", v: A.map(a => a.spend ? a.roas : null), f: grX, tot: T.spend ? grX(T.roas) : "—", sous: "CA ÷ pub" },
+    { nom: "Dépensé en pub", v: A.map(a => a.spend), f: grUsd, tot: grUsd(T.spend), sous: "sur la période du graphique" }]) };
+}
+/* Une boutique SANS barème (Amysiaa, Romyrosia) : jamais de marge (coût fournisseur pas connu) */
+function grDashBoutique(J, dates) {
+  const jours = grJours(dates, d => { const j = J[d] || {}; return j.ca || j.pin || j.meta; });
+  const A = jours.map(d => aggBoutique(J, [d])), T = aggBoutique(J, jours);
+  return { jours, html: grGrille(jours, [
+    { nom: "Chiffre d'affaires", v: A.map(a => a.ca), f: grUsd, tot: grUsd(T.ca), sous: "Shopify" },
+    { nom: "Commandes", v: A.map(a => a.n), f: grN, tot: grN(T.n), sous: T.n ? "panier " + grUsd(T.ca / T.n) : "" },
+    { nom: "Pub lue", v: A.map(a => a.pub), f: grUsd, tot: grUsd(T.pub), sous: "Meta + Pinterest" },
+    { nom: "ROAS", v: A.map(a => a.pub ? a.roas : null), f: grX, tot: T.pub ? grX(T.roas) : "—", sous: "CA ÷ pub lue" }]) };
+}
+/* Toutes les boutiques réunies */
+function grDashToutes(dates) {
+  const auj = bqAujourdhui(), G = ds => bqGlobal({ dates: ds, couts: ds, auj }).T;
+  const jours = grJours(dates, d => { const t = G([d]); return t.ca || t.pub; });
+  const A = jours.map(d => G([d])), T = G(jours);
+  return { jours, html: grGrille(jours, [
+    { nom: "Chiffre d'affaires", v: A.map(t => t.ca), f: grUsd, tot: grUsd(T.ca), sous: grN(T.n) + " commande" + (T.n > 1 ? "s" : "") },
+    { nom: "Bénéfice des boutiques", v: A.map(t => t.benef), f: grUsd, tot: grUsd(T.benef), sous: T.incomplet ? "une partie avant coût fournisseur" : "CA − pub − fournisseur − frais" },
+    { nom: "Marge en %", v: A.map(t => t.ca ? t.benef / t.ca * 100 : null), f: grPct, tot: T.ca ? grPct(T.benef / T.ca * 100) : "—", sous: "du bénéfice sur le CA" },
+    { nom: "ROAS", v: A.map(t => t.pub ? t.ca / t.pub : null), f: grX, tot: T.pub ? grX(T.ca / T.pub) : "—", sous: "CA ÷ pub, toutes boutiques" },
+    { nom: "Dépensé en pub", v: A.map(t => t.pub), f: grUsd, tot: grUsd(T.pub), sous: "toutes boutiques" }]) };
+}
+/* Triple Free : chaque chiffre du tableau, jour par jour (même canal, même attribution que l'écran) */
+function grTripleFree(bid, dates, canal, prem, T) {
+  const R1 = d => tfCalcul(bid, [d], canal, T);
+  const jours = grJours(dates, d => { const r = R1(d); return r && (r.pub.sp || r.pub.s || r.tot.n); });
+  const P = jours.map(d => (R1(d) || {}).pub || {}), S = (tfCalcul(bid, jours, canal, T) || {}).pub || {};
+  const V = x => (prem ? x.vF : x.v) || 0, CA = x => (prem ? x.caF : x.ca) || 0;
+  const div = (a, b) => b ? a / b : null;
+  const tot = (v, f) => v == null ? "—" : f(v);
+  return { jours, html: grGrille(jours, [
+    { nom: "Dépense", v: P.map(x => x.sp || 0), f: grUsd, tot: grUsd(S.sp || 0), sous: "sur la période du graphique" },
+    { nom: "Commandes", v: P.map(V), f: grN, tot: grN(V(S)), sous: grUsd(CA(S)) + " de CA" },
+    { nom: "ROAS", v: P.map(x => div(CA(x), x.sp)), f: grX, tot: tot(div(CA(S), S.sp), grX), sous: "CA ÷ dépense" },
+    { nom: "CPA", v: P.map(x => V(x) ? x.sp / V(x) : null), f: grUsd, tot: tot(V(S) ? S.sp / V(S) : null, grUsd), sous: "dépense ÷ commandes" },
+    { nom: "CPM", v: P.map(x => x.im ? x.sp / x.im * 1000 : null), f: grUsd, tot: tot(S.im ? S.sp / S.im * 1000 : null, grUsd), sous: "pour 1 000 impressions" },
+    { nom: "CTR", v: P.map(x => x.im ? x.cl / x.im * 100 : null), f: grPct, tot: tot(S.im ? S.cl / S.im * 100 : null, grPct), sous: "clics ÷ impressions" },
+    { nom: "CPC", v: P.map(x => x.cl ? x.sp / x.cl : null), f: grUsd, tot: tot(S.cl ? S.sp / S.cl : null, grUsd), sous: "par clic" },
+    { nom: "Ajouts panier", v: P.map(x => x.atc || 0), f: grN, tot: grN(S.atc || 0), sous: S.s ? grPct(S.atc / S.s * 100) + " des visites" : "analytics Shopify" }]) };
+}
 /* >>> BOUTIQUES CALCUL */
 /* 26/11 (retour propriétaire : « je veux un calendrier, cliquer un jour et voir ce que j'ai fait
    ce jour-là, en tout puis par boutique ») : la vue All = un CALENDRIER du mois (lundi en
@@ -2128,6 +2292,8 @@ function rendreToutesBoutiques() {
       ${fin}
       <div class="bqm-src">Abonnements : compta/bareme.py. Saint Muse : CA Triple Whale, jamais l'attribution Meta. Romyrosia, Amysiaa : Shopify, toutes les 5 min.</div>
     </div>`;
+  { const Ps = bqPeriodeDates(deb, finP), g = grDashToutes(Ps.dates);   // 01/12 : courbes d'évolution, toutes les boutiques
+    w.insertAdjacentHTML("beforeend", `<div class="bqm-mois-tete">Évolution · toutes les boutiques</div><div class="bqc-leg">${echap(grLib(g.jours, Ps.dates))}</div>${g.html}`); }
   w.querySelectorAll("button[data-bqmois]").forEach(b => b.onclick = () => {
     const d = new Date(BQC.ym + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + +b.dataset.bqmois);
     BQC.ym = d.toISOString().slice(0, 7);
@@ -2211,7 +2377,9 @@ function rendreBoutiqueSeule() {
     <div class="bqm-mois-tete">Le mois · ${Pm.lib}</div>
     ${lignes(am)}
     <div class="bqm-src">${echap(B.nom)} : CA, commandes et frais lus sur Shopify toutes les 5 minutes (payées, hors test) ·
-      pub : ${pinB || metaB ? echap(B.pubTf) : "aucun compte pub relié"} · journées de Houston. Abonnements et THB : au global, dans « 🌐 All ».</div>`;
+      pub : ${pinB || metaB ? echap(B.pubTf) : "aucun compte pub relié"} · journées de Houston. Abonnements et THB : au global, dans « Toutes les boutiques ».</div>`;
+  { const g = grDashBoutique(J, P1.dates);   // 01/12 : courbes d'évolution (pas de marge : coût fournisseur pas connu)
+    w.insertAdjacentHTML("beforeend", `<div class="bqm-mois-tete">Évolution · ${echap(B.nom)}</div><div class="bqc-leg">${echap(grLib(g.jours, P1.dates))}</div>${g.html}`); }
   w.querySelectorAll("button[data-bsmois]").forEach(b => b.onclick = () => {
     const d = new Date(BS.ym + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + +b.dataset.bsmois);
     BS.ym = d.toISOString().slice(0, 7);
@@ -3076,7 +3244,10 @@ function organiserPages() {
 }
 organiserPages();
 
-// 24/11 : sélecteur de boutique en haut — « 🌐 All » ouvre la vue Toutes les boutiques sur Compta.
+// 01/12 : « 🌐 All » → « Toutes les boutiques » (« trop d'anglais ») ; sur un téléphone étroit, « 🌐 Toutes »
+// pour que le bouton ↻ reste dans l'écran (le nom complet le poussait de 12 px hors de l'écran à 375 px).
+{ const o = document.querySelector('#boutique option[value="all"]'); if (o && window.innerWidth <= 420) o.textContent = "🌐 Toutes"; }
+// 24/11 : sélecteur de boutique en haut — « Toutes les boutiques » ouvre la vue Toutes les boutiques sur Compta.
 // Le choix est retenu sur CE téléphone (Saint Muse par défaut).
 // 27/11 : Romyrosia / Amysiaa aussi (leur tableau de bord sur Compta, comme Rise Studio).
 const BOUT_AUTRES = ["amysiaa", "romyrosia"];
