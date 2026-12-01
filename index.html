@@ -715,7 +715,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v66";
+const VERSION = "v67";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -2108,6 +2108,58 @@ function perBrancher(racine, st, refaire) {
     else { st.per = +b.dataset.perb; st.a = st.b = null; refaire(); }
   });
   racine.querySelectorAll("[data-perf]").forEach(b => b.onclick = () => { if (perDecaler(st, +b.dataset.perf)) refaire(); });
+}
+/* Le calendrier en pop-up : 1er appui = le 1er jour (il s'allume), 2e appui = le dernier jour → appliqué ;
+   « Seulement ce jour » pour un seul jour. Échap, ✕ ou un appui à côté = fermer sans rien changer. */
+function perPopup(st, refaire, opts) {
+  opts = opts || {};   // 01/12 : { titre, choix: [[valeur, libellé]] (boutons rapides en haut), aide }
+  perStyle();
+  const t = toutesLesDates(); if (!t.length) return;
+  const auj = t[t.length - 1], prem = t[0];
+  const P = { ym: (st.per === "cal" && st.a ? st.a : auj).slice(0, 7), att: null };
+  let fond = document.getElementById("per-fond");
+  if (fond) fond.remove();
+  fond = document.createElement("div"); fond.id = "per-fond"; document.body.appendChild(fond);
+  const fermer = () => { fond.remove(); document.removeEventListener("keydown", esc); };
+  const esc = e => { if (e.key === "Escape") fermer(); };
+  document.addEventListener("keydown", esc);
+  fond.onclick = e => { if (e.target === fond) fermer(); };
+  const appliquer = (a, b) => { st.per = "cal"; st.a = a; st.b = b && b !== a ? b : null; fermer(); refaire(); };
+  const dessiner = () => {
+    const an = +P.ym.slice(0, 4), mo = +P.ym.slice(5, 7) - 1;
+    const sa = P.att || (st.per === "cal" ? st.a : null), sb = P.att ? null : (st.per === "cal" ? (st.b || st.a) : null);
+    let cases = ["L", "M", "M", "J", "V", "S", "D"].map(j => `<div class="per-js">${j}</div>`).join("")
+      + `<div></div>`.repeat((new Date(Date.UTC(an, mo, 1)).getUTCDay() + 6) % 7);
+    for (let d = 1, nb = new Date(Date.UTC(an, mo + 1, 0)).getUTCDate(); d <= nb; d++) {
+      const iso = P.ym + "-" + String(d).padStart(2, "0"), off = iso > auj || iso < prem;
+      const cl = (iso === auj ? " ajd" : "") + (sa && (iso === sa || iso === sb) ? " sel" : sa && sb && iso > sa && iso < sb ? " dans" : "")
+        + (P.att === iso ? " att" : "");
+      cases += off ? `<div class="per-c off">${d}</div>` : `<button class="per-c${cl}" data-pj="${iso}">${d}</button>`;
+    }
+    fond.innerHTML = `<div class="per-pop" role="dialog" aria-label="${echap(opts.titre || "Choisir les dates")}">
+        <div class="per-tete"><b>${echap(opts.titre || "Choisir les dates")}</b><button class="per-x" data-px aria-label="Fermer">✕</button></div>
+        ${opts.choix ? `<div class="per-rapide">${opts.choix.map(([v, l]) => `<button data-prv="${v}" class="${String(st.per) === String(v) ? "actif" : ""}">${echap(l)}</button>`).join("")}</div>
+          ${opts.aide ? `<div class="per-indic" style="margin:0 0 8px">${echap(opts.aide)}</div>` : ""}<div class="per-ou">ou un jour / une période :</div>` : ""}
+        <div class="per-mois"><button data-pm="-1" ${P.ym <= prem.slice(0, 7) ? "disabled" : ""} aria-label="Mois précédent">‹</button>
+          <b>${MOIS[mo]} ${an}</b><button data-pm="1" ${P.ym >= auj.slice(0, 7) ? "disabled" : ""} aria-label="Mois suivant">›</button></div>
+        <div class="per-grille">${cases}</div>
+        <div class="per-indic">${P.att ? `<b>1er jour : ${perJJMM(P.att)}.</b> Touche le dernier jour de la période.` : "Touche un jour. Puis un 2e jour pour une période."}</div>
+        ${P.att ? `<button class="per-ok" data-pseul>Seulement le ${perJJMM(P.att)}</button>` : ""}
+      </div>`;
+    fond.querySelector("[data-px]").onclick = fermer;
+    fond.querySelectorAll("[data-prv]").forEach(b => b.onclick = () => {
+      const v = b.dataset.prv; st.per = v === "hier" ? "hier" : +v; st.a = st.b = null; fermer(); refaire(); });
+    fond.querySelectorAll("[data-pm]").forEach(b => b.onclick = () => {
+      const d = new Date(P.ym + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + +b.dataset.pm); P.ym = d.toISOString().slice(0, 7); dessiner(); });
+    fond.querySelectorAll("[data-pj]").forEach(b => b.onclick = () => {
+      const iso = b.dataset.pj;
+      if (!P.att) { P.att = iso; dessiner(); return; }
+      const [x, y] = iso < P.att ? [iso, P.att] : [P.att, iso];
+      appliquer(x, y);
+    });
+    const seul = fond.querySelector("[data-pseul]"); if (seul) seul.onclick = () => appliquer(P.att, null);
+  };
+  dessiner();
 }
 function perStyle() {
   if (document.getElementById("per-style")) return;
