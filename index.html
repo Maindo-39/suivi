@@ -715,7 +715,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v61";
+const VERSION = "v62";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -2028,15 +2028,24 @@ function perStyle() {
   .per-ok{margin-top:10px;width:100%;border:0;background:var(--accent);color:var(--sur-accent);border-radius:12px;padding:10px;font:inherit;font-weight:700;cursor:pointer}`;
   document.head.appendChild(s);
 }
-/* ═══ 01/12 (v2, retour propriétaire : « je veux UN grand graphique, je clique et ça met ce que je veux,
-   pas plein de petits graphiques ») — LE graphique d'évolution, PARTAGÉ : Tableau de bord (chaque
-   boutique + toutes les boutiques) et Triple Free, web ET mobile.
-   - des boutons-raccourcis (« CA et marge », « Pub et ROAS »…) + une puce par chiffre, qu'on allume / éteint ;
-   - les chiffres de même unité vont sur la même courbe (CA et marge = deux lignes en $ sur un seul axe) ;
-     des unités différentes (pub en $ et ROAS) = deux bandes l'une sous l'autre, MÊMES jours, MÊME curseur
-     et une seule bulle — jamais deux échelles sur un même axe (ça trompe l'œil) ;
+/* ═══ 01/12 (v3, retour propriétaire avec 2 images de référence : « les graphiques veulent rien dire, sur les
+   colonnes X et Y il n'y a rien… je sais pas comment le lire, il faut que ça m'apporte quelque chose » + le design
+   qu'il veut : une carte teintée, une courbe LISSE, un point sur le jour choisi avec un trait en pointillés, des
+   chiffres-résumés en haut). LE graphique d'évolution, PARTAGÉ : Tableau de bord (chaque boutique + toutes les
+   boutiques) et Triple Free, web ET mobile.
+   - en haut, des raccourcis (« CA et marge », « Pub et ROAS »…) puis UNE TUILE PAR CHIFFRE : le chiffre de la
+     période, la moyenne par jour, la flèche de tendance (7 derniers jours finis contre les 7 d'avant). Un clic
+     sur une tuile l'ajoute ou l'enlève de la courbe ;
+   - l'axe vertical est CHIFFRÉ ($0, $500, $1k… / ROAS 1, 2, 3 / %), l'axe horizontal porte les dates ;
+   - le jour pointé (par défaut le dernier) : un point, un trait en pointillés, ses valeurs écrites au-dessus de la
+     courbe ; la courbe s'éclaircit après ce jour ; aujourd'hui (pas fini) = dernier bout en pointillés ;
+   - des repères qui disent quelque chose : la zone « en perte » sous 0 $, la ligne du seuil de rentabilité sur le
+     ROAS (quand le coût fournisseur est connu), et sous la courbe : meilleur / pire jour, jours en perte, jours
+     au-dessus du seuil — tout est CALCULÉ sur les vrais jours, rien d'estimé ;
+   - même unité = même axe (CA et marge) ; unités différentes (pub en $ et ROAS) = deux bandes l'une sous l'autre,
+     mêmes jours, même point — jamais deux échelles sur un même axe ;
    - chaque chiffre garde SA couleur (palette validée daltonisme, clair ET sombre) ; 0 toujours visible ;
-     un jour sans donnée = un trou, jamais un 0 inventé ; survol / appui = la date et chaque valeur. ═══ */
+     un jour sans donnée = un trou, jamais un 0 inventé. ═══ */
 /* Les jours du graphique : la période choisie si elle fait au moins 7 jours, sinon les 30 derniers jours
    jusqu'à la fin de la période ; on démarre au 1er jour qui a quelque chose (actif). */
 function grJours(dates, actif) {
@@ -2050,28 +2059,93 @@ function grLib(jours, dates) {
   const p = jours.length === 1 ? ddmm(jours[0]) : "du " + ddmm(jours[0]) + " au " + ddmm(jours[jours.length - 1]);
   return dates.length >= 7 ? "période choisie, " + p : p + " · les derniers jours, pour voir l'évolution";
 }
-const grUsd = x => (x < 0 ? "−" : "") + "$" + Math.abs(x).toLocaleString("fr-FR", { maximumFractionDigits: Math.abs(x) < 100 ? 2 : 0 });
+const grUsd = x => { const a = Math.abs(x), d = a < 100 && Math.round(a * 100) % 100 ? 2 : 0;
+  return (x < 0 ? "−" : "") + "$" + a.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }); };
 const grPct = x => x.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %";
 const grX = x => x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const grN = x => Math.round(x).toLocaleString("fr-FR");
 // palette catégorielle de référence (skill dataviz), clair / sombre — chaque chiffre a SA couleur, fixe
 const GR_COUL = { bleu: ["#2a78d6", "#3987e5"], orange: ["#eb6834", "#d95926"], aqua: ["#1baf7a", "#199e70"], jaune: ["#eda100", "#c98500"],
   magenta: ["#e87ba4", "#d55181"], vert: ["#008300", "#0ca30c"], violet: ["#6250d6", "#9085e9"], rouge: ["#e34948", "#e66767"] };
-const GR_UNITES = { usd: { nom: "en $", f: grUsd }, usdu: { nom: "coût par unité, en $", f: grUsd }, x: { nom: "ROAS", f: grX },
-  pct: { nom: "en %", f: grPct }, n: { nom: "nombre", f: grN } };
+const GR_UNITES = { usd: { nom: "$", f: grUsd }, usdu: { nom: "$ par unité", f: grUsd }, x: { nom: "ROAS", f: grX },
+  pct: { nom: "%", f: grPct }, n: { nom: "nombre", f: grN } };
 const GR_ORDRE = ["usd", "usdu", "x", "pct", "n"];
-const GRD = {};   // les données de chaque graphique (id → jours, chiffres, raccourcis)
+const GRD = {};   // les données de chaque graphique (id → jours, chiffres, raccourcis, bandes)
 const GRS = {};   // les chiffres allumés de chaque graphique (retenus sur cet appareil)
 function grSel(id, defaut) {
   if (!GRS[id]) { let v = null; try { v = JSON.parse(localStorage.getItem("gr_" + id) || "null"); } catch (e) {}
     GRS[id] = Array.isArray(v) && v.length ? v : defaut.slice(); }
   return GRS[id];
 }
-/* m = [{ k, nom, u (unité), c (couleur), v: [valeur | null par jour], tot: le chiffre de la période }] */
-function grGrand(id, jours, m, raccourcis, defaut) {
+const grJour = d => maj1(JOURS3[new Date(d + "T12:00:00Z").getUTCDay()]) + " " + ddmm(d);
+// graduations « rondes » de l'axe vertical (1, 2, 2,5 ou 5 × 10ⁿ), 0 toujours dedans
+function grEchelle(mn, mx, nb) {
+  if (!(mx > mn)) mx = mn + 1;
+  const brut = (mx - mn) / nb, p10 = Math.pow(10, Math.floor(Math.log10(brut))), r = brut / p10;
+  const pas = (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * p10;
+  const lo = Math.floor(mn / pas + 1e-9) * pas, hi = Math.max(Math.ceil(mx / pas - 1e-9) * pas, lo + pas), t = [];
+  for (let v = lo; v <= hi + pas / 2; v += pas) t.push(Math.abs(v) < pas / 1e6 ? 0 : +v.toPrecision(12));
+  return { lo, hi, t, pas };
+}
+// libellé court d'une graduation : $1,5k · $250 · 1,5 · 12 %
+function grCourt(u, v, pas) {
+  const s = v < 0 ? "−" : "", a = Math.abs(v), loc = (x, d) => x.toLocaleString("fr-FR", { maximumFractionDigits: d });
+  if (u === "usd" || u === "usdu") return s + "$" + (a >= 1000 ? loc(a / 1000, 1) + "k" : loc(a, pas < 1 ? 2 : 0));
+  if (u === "pct") return s + loc(a, pas < 1 ? 1 : 0) + " %";
+  if (u === "x") return s + loc(a, pas < 0.1 ? 2 : 1);
+  return s + loc(a, 0);
+}
+// courbe lisse SANS dépassement (monotone, méthode de Steffen) : un creux ne passe jamais sous le vrai point
+function grSegs(p) {
+  const n = p.length, t = new Array(n).fill(0), s = [];
+  for (let i = 0; i < n - 1; i++) s.push((p[i + 1].y - p[i].y) / ((p[i + 1].x - p[i].x) || 1));
+  for (let i = 1; i < n - 1; i++) {
+    const h0 = p[i].x - p[i - 1].x, h1 = p[i + 1].x - p[i].x, q = (s[i - 1] * h1 + s[i] * h0) / ((h0 + h1) || 1);
+    t[i] = (Math.sign(s[i - 1]) + Math.sign(s[i])) * Math.min(Math.abs(s[i - 1]), Math.abs(s[i]), 0.5 * Math.abs(q)) || 0;
+  }
+  t[0] = n > 2 ? (3 * s[0] - t[1]) / 2 : s[0];
+  t[n - 1] = n > 2 ? (3 * s[n - 2] - t[n - 2]) / 2 : s[n - 2];
+  const f = v => v.toFixed(1), out = [];
+  for (let i = 0; i < n - 1; i++) { const h = (p[i + 1].x - p[i].x) / 3;
+    out.push(`C${f(p[i].x + h)} ${f(p[i].y + t[i] * h)} ${f(p[i + 1].x - h)} ${f(p[i + 1].y - t[i + 1] * h)} ${f(p[i + 1].x)} ${f(p[i + 1].y)}`); }
+  return out;
+}
+/* m = [{ k, nom, u (unité), c (couleur), sens (1 = mieux quand ça monte, -1 = mieux quand ça baisse, 0 = ni l'un
+   ni l'autre), cumul (true = se somme jour après jour : CA, pub, commandes…) }]
+   C(dates) → { k: valeur | null } sur n'importe quel groupe de jours (le jour seul, la période, 7 jours…)
+   o = { seuil (ROAS de rentabilité sur la période, si le coût fournisseur est connu), pasPerte (bénéfice incomplet) } */
+function grGrand(id, jours, m, C, raccourcis, defaut, o) {
   grStyle(); grBrancher();
-  GRD[id] = { jours, m, raccourcis };
+  o = o || {};
+  const n = jours.length, auj = bqAujourdhui(), encours = n > 0 && jours[n - 1] === auj;
+  const J1 = jours.map(d => C([d]) || {});
+  for (const x of m) x.v = J1.map(r => r[x.k] == null || !isFinite(r[x.k]) ? null : r[x.k]);
+  // les jours FINIS (aujourd'hui, pas fini, ne compte ni dans les moyennes, ni dans les tendances, ni dans les records)
+  const F = encours ? jours.slice(0, -1) : jours.slice();
+  const T = C(jours) || {}, TF = F.length ? C(F) || {} : {};
+  let cmp = null;
+  if (F.length >= 14) cmp = { a: F.slice(-7), b: F.slice(-14, -7), lib: "flèches : les 7 derniers jours finis comparés aux 7 d'avant" };
+  else if (F.length >= 4) { const h = Math.floor(F.length / 2);
+    cmp = { a: F.slice(-h), b: F.slice(-2 * h, -h), lib: `flèches : les ${h} derniers jours finis comparés aux ${h} d'avant` }; }
+  const A = cmp ? C(cmp.a) || {} : {}, B = cmp ? C(cmp.b) || {} : {};
+  for (const x of m) {
+    const f = GR_UNITES[x.u].f, v = T[x.k];
+    x.tot = v == null || !isFinite(v) ? "—" : f(v);
+    x.moy = x.cumul && F.length && TF[x.k] != null ? f(TF[x.k] / F.length) + " / jour" : x.cumul ? "" : "sur la période";
+    x.tr = null;
+    const a = A[x.k], b = B[x.k];
+    if (cmp && a != null && b != null && isFinite(a) && isFinite(b)) {
+      const d = a - b; let txt, rel;
+      if (x.u === "pct") { rel = Math.abs(d) < 0.05 ? 0 : d; txt = rel ? (d >= 0 ? "+" : "−") + Math.abs(d).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " pt" : "stable"; }
+      else if (b > 0 && a >= 0) { rel = d / b; txt = Math.abs(rel) < 0.01 ? "stable" : (d >= 0 ? "+" : "−") + Math.round(Math.abs(rel) * 100).toLocaleString("fr-FR") + " %"; if (Math.abs(rel) < 0.01) rel = 0; }
+      else { rel = d; txt = (d >= 0 ? "+" : "−") + f(Math.abs(d)).replace("−", ""); }
+      const bon = Math.sign(rel) * (x.sens || 0);
+      x.tr = { fl: rel > 0 ? "↗" : rel < 0 ? "↘" : "→", txt, cl: bon > 0 ? "bon" : bon < 0 ? "mal" : "" };
+    }
+  }
+  GRD[id] = { jours, m, raccourcis, o, encours, nF: F.length, cmpLib: cmp ? cmp.lib : "" };
   grSel(id, defaut);
+  setTimeout(() => { const z = document.querySelector(`.gc-z[data-gc="${id}"]`); if (z) grPose(z, null); }, 0);
   return `<div class="gc" id="gc-${id}">${grInterieur(id)}</div>`;
 }
 function grInterieur(id) {
@@ -2079,69 +2153,133 @@ function grInterieur(id) {
   const pareil = l => l.length === sel.length && l.every(k => sel.includes(k));
   const sombre = document.documentElement.getAttribute("data-theme") === "sombre" ? 1 : 0;
   const coul = c => (GR_COUL[c] || GR_COUL.bleu)[sombre];
-  const tete = `<div class="gc-pre">${G.raccourcis.map(r => `<button data-gcp="${id}|${r.k}" class="${pareil(r.m) ? "actif" : ""}">${echap(r.nom)}</button>`).join("")}</div>
-    <div class="gc-chips">${G.m.map(x => `<button data-gck="${id}|${x.k}" class="gc-chip${sel.includes(x.k) ? " on" : ""}" style="--c:${coul(x.c)}" aria-pressed="${sel.includes(x.k)}">
-      <i></i><span>${echap(x.nom)}</span><b>${x.tot}</b></button>`).join("")}</div>`;
-  if (!sel.length || !n) return tete + `<div class="gc-vide">${!n ? "Pas encore de jours à montrer." : "Allume au moins un chiffre (une puce ci-dessus)."}</div>`;
+  const tuiles = `<div class="gc-pre" role="group" aria-label="Raccourcis">${G.raccourcis.map(r => `<button data-gcp="${id}|${r.k}" class="${pareil(r.m) ? "actif" : ""}">${echap(r.nom)}</button>`).join("")}</div>
+    <div class="gc-tu" style="--cols:${G.m.length <= 6 ? G.m.length : Math.ceil(G.m.length / 2)}" data-nb="${G.m.length}">${G.m.map(x => `<button data-gck="${id}|${x.k}" class="gc-t${sel.includes(x.k) ? " on" : ""}" style="--c:${coul(x.c)}" aria-pressed="${sel.includes(x.k)}">
+      <span class="n"><i></i>${echap(x.nom)}</span><span class="v">${echap(x.tot)}</span>
+      <span class="s">${x.moy ? `<span>${echap(x.moy)}</span>` : ""}${x.tr ? `<span class="tr ${x.tr.cl}">${x.tr.fl} ${echap(x.tr.txt)}</span>` : ""}</span></button>`).join("")}</div>
+    ${G.cmpLib ? `<div class="gc-leg">Clique une tuile pour l'ajouter ou l'enlever de la courbe · ${echap(G.cmpLib)}</div>` : `<div class="gc-leg">Clique une tuile pour l'ajouter ou l'enlever de la courbe</div>`}`;
+  if (!sel.length || !n) return tuiles + `<div class="gc-vide">${!n ? "Pas encore de jours à montrer." : "Allume au moins un chiffre : clique une tuile ci-dessus."}</div>`;
   const choisis = G.m.filter(x => sel.includes(x.k));
   const unites = GR_ORDRE.filter(u => choisis.some(x => x.u === u));
-  const hB = unites.length === 1 ? 230 : unites.length === 2 ? 150 : 112, ecart = 14, W = 1000, pad = 8;
+  const petit = window.innerWidth < 560, multi = unites.length > 1;
+  const hB = unites.length === 1 ? (petit ? 210 : 250) : unites.length === 2 ? (petit ? 135 : 160) : (petit ? 110 : 125);
+  const aSeuil = !!G.o.seuil && choisis.some(x => x.k === "roas");
+  const hT = multi || aSeuil ? 20 : 0, ecart = 14, W = 1000;
   const X = i => n > 1 ? i / (n - 1) * W : W / 2;
-  const hov = [];
+  const hov = [], bandes = [], iso = [];
   let haut = 0;
-  const bandes = unites.map(u => {
-    const ss = choisis.filter(x => x.u === u), vals = ss.flatMap(x => x.v).filter(v => v != null && isFinite(v));
-    const mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), et = (mx - mn) || 1;
-    const Y = v => pad + (1 - (v - mn) / et) * (hB - 2 * pad), f = GR_UNITES[u].f;
-    const traits = ss.map(x => {
-      let d = "", seg = 0;
-      x.v.forEach((v, i) => { if (v == null || !isFinite(v)) { seg = 0; return; } d += (seg ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1); seg++; });
-      const seuls = x.v.map((v, i) => v != null && isFinite(v) && (i === 0 || x.v[i - 1] == null) && (i === n - 1 || x.v[i + 1] == null) ? i : -1).filter(i => i >= 0);
-      hov.push({ k: x.k, nom: x.nom, c: coul(x.c), f, top: haut, ys: x.v.map(v => v == null || !isFinite(v) ? null : Y(v)), v: x.v });
-      return `<path d="${d}" class="gc-l" style="stroke:${coul(x.c)}"/>` + seuls.map(i => `<circle cx="${X(i).toFixed(1)}" cy="${Y(x.v[i]).toFixed(1)}" r="3.5" style="fill:${coul(x.c)}" class="gc-seul"/>`).join("");
-    }).join("");
-    const html = `<div class="gc-b" style="height:${hB}px${haut ? ";margin-top:" + ecart + "px" : ""}">
-      <span class="gc-u">${echap(GR_UNITES[u].nom)} · max ${echap(f(mx))}${mn < 0 ? " · min " + echap(f(mn)) : ""}</span>
+  const lead = coul(choisis[0].c);
+  const html = unites.map((u, bi) => {
+    const ss = choisis.filter(x => x.u === u);
+    const vals = ss.flatMap(x => x.v).filter(v => v != null);
+    const seuil = u === "x" && G.o.seuil && ss.some(x => x.k === "roas") ? G.o.seuil : null;
+    const e = grEchelle(Math.min(0, ...vals), Math.max(0, ...vals, seuil ? seuil * 1.15 : 0), multi ? 3 : 4);
+    const Y = v => 6 + (1 - (v - e.lo) / (e.hi - e.lo)) * (hB - 12), Y0 = Y(0);
+    const top = haut + hT;
+    bandes.push({ top, h: hB });
+    const cid = `gcc-${id}-${bi}`, gid = `gcg-${id}-${bi}`;
+    let traits = "", aire = "";
+    ss.forEach((x, si) => {
+      const c = coul(x.c), runs = []; let cur = [];
+      x.v.forEach((v, i) => { if (v == null) { if (cur.length) runs.push(cur); cur = []; } else cur.push({ i, x: X(i), y: Y(v) }); });
+      if (cur.length) runs.push(cur);
+      let plein = "", tiret = "", a = "";
+      for (const r of runs) {
+        if (r.length === 1) { iso.push({ top, y: r[0].y, x: r[0].x / W * 100, c }); continue; }
+        const s = grSegs(r), p0 = `${r[0].x.toFixed(1)} ${r[0].y.toFixed(1)}`;
+        const coupe = G.encours && r[r.length - 1].i === n - 1 ? r.length - 2 : r.length - 1;
+        if (coupe > 0) plein += "M" + p0 + s.slice(0, coupe).join("");
+        if (coupe < s.length) tiret += `M${r[coupe].x.toFixed(1)} ${r[coupe].y.toFixed(1)}` + s.slice(coupe).join("");
+        if (si === 0) a += `M${r[0].x.toFixed(1)} ${Y0.toFixed(1)}L${p0}${s.join("")}L${r[r.length - 1].x.toFixed(1)} ${Y0.toFixed(1)}Z`;
+      }
+      if (si === 0 && a) aire = `<path d="${a}" fill="url(#${gid})" clip-path="url(#${cid})"/>`;
+      traits += `<path d="${plein}" class="gc-l fond" style="stroke:${c}"/><path d="${tiret}" class="gc-l fond ec" style="stroke:${c}"/>
+        <g clip-path="url(#${cid})"><path d="${plein}" class="gc-l" style="stroke:${c}"/><path d="${tiret}" class="gc-l ec" style="stroke:${c}"/></g>`;
+      hov.push({ k: x.k, nom: x.nom, c, f: GR_UNITES[x.u].f, top, ys: x.v.map(v => v == null ? null : Y(v)), v: x.v });
+    });
+    const c0 = coul(ss[0].c);
+    const grille = e.t.map(v => `<line x1="0" x2="${W}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="${v === 0 ? "gc-0" : "gc-g"}"/>`).join("");
+    const lab = e.t.map(v => `<span class="gc-y" style="top:${Y(v).toFixed(1)}px">${echap(grCourt(u, v, e.pas))}</span>`).join("");
+    const perte = e.lo < 0 && u === "usd" ? `<rect x="0" y="${Y0.toFixed(1)}" width="${W}" height="${(hB - 6 - Y0).toFixed(1)}" class="gc-perte"/>` : "";
+    const perteLib = perte ? `<span class="gc-ref perte" style="top:${(hB - 6).toFixed(1)}px">en perte</span>` : "";
+    const ligS = seuil ? `<line x1="0" x2="${W}" y1="${Y(seuil).toFixed(1)}" y2="${Y(seuil).toFixed(1)}" class="gc-s"/>` : "";
+    const titre = multi || seuil ? `<div class="gc-bt">${ss.map(x => `<span><i style="background:${coul(x.c)}"></i>${echap(x.nom)}</span>`).join("")}${seuil ? `<span class="s"><i></i>seuil de rentabilité ${echap(grX(seuil))}</span>` : ""}</div>` : "";
+    haut = top + hB + ecart;
+    return `${titre}<div class="gc-b" style="height:${hB}px;margin-bottom:${bi < unites.length - 1 ? ecart : 0}px">${lab}${perteLib}
       <svg viewBox="0 0 ${W} ${hB}" preserveAspectRatio="none" aria-hidden="true">
-        <line x1="0" x2="${W}" y1="${Y(mx).toFixed(1)}" y2="${Y(mx).toFixed(1)}" class="gc-g"/>
-        <line x1="0" x2="${W}" y1="${Y((mx + mn) / 2).toFixed(1)}" y2="${Y((mx + mn) / 2).toFixed(1)}" class="gc-g"/>
-        <line x1="0" x2="${W}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" class="gc-0"/>${traits}</svg></div>`;
-    haut += hB + (haut ? ecart : 0) + (haut ? 0 : 0);
-    return html;
-  });
-  // positions verticales exactes de chaque bande (la 2e bande commence après l'écart)
-  let y0 = 0; const debuts = unites.map((u, i) => { const d = y0; y0 += hB + ecart; return d; });
-  for (const h of hov) { const ib = unites.indexOf(choisis.find(x => x.k === h.k).u); h.top = debuts[ib]; }
-  G.hov = hov;
-  const nbT = Math.min(n, window.innerWidth < 560 ? 4 : 7), ticks = [];
-  for (let t = 0; t < nbT; t++) ticks.push(nbT > 1 ? Math.round(t * (n - 1) / (nbT - 1)) : 0);
-  const axe = [...new Set(ticks)].map(i => `<span style="left:${(X(i) / W * 100).toFixed(2)}%">${ddmm(G.jours[i])}</span>`).join("");
-  return tete + `<div class="gc-z" data-gc="${id}">${bandes.join("")}
-      <i class="gc-cur"></i>${hov.map(h => `<i class="gc-pt" data-k="${h.k}" style="background:${h.c}"></i>`).join("")}<div class="gc-tip"></div></div>
-    <div class="gc-x">${axe}</div>`;
+        <defs><clipPath id="${cid}"><rect class="gc-clip" x="-10" y="-20" width="${W + 20}" height="${hB + 40}"/></clipPath>
+          <linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="${hB}" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="${c0}" stop-opacity="${sombre ? .34 : .26}"/><stop offset="1" stop-color="${c0}" stop-opacity="0"/></linearGradient></defs>
+        ${perte}${grille}${ligS}${aire}${traits}</svg></div>`;
+  }).join("");
+  G.hov = hov; G.W = W; G.X = X;
+  // les dates de l'axe horizontal (5 à 7 repères, le dernier jour toujours écrit)
+  // repères à intervalle RÉGULIER en partant du dernier jour (toujours écrit)
+  const nbT = Math.min(n, petit ? 4 : 7), pasT = Math.max(1, Math.ceil((n - 1) / Math.max(1, nbT - 1))), ticks = [];
+  for (let i = n - 1; i >= 0; i -= pasT) ticks.unshift(i);
+  if (ticks[0] > 0 && ticks[0] >= pasT * 0.6) ticks.unshift(0);
+  const axe = ticks.map(i => `<span class="${i === 0 && n > 1 ? "d" : i === n - 1 && n > 1 ? "f" : ""}" style="left:${(X(i) / W * 100).toFixed(2)}%">${G.encours && i === n - 1 ? "auj." : ddmm(G.jours[i])}</span>`).join("");
+  // ce que dit la courbe (calculé sur les jours FINIS du graphique)
+  const notes = [];
+  const iF = G.jours.map((d, i) => i).filter(i => !(G.encours && i === n - 1));
+  const L0 = choisis[0], vF = iF.filter(i => L0.v[i] != null);
+  if (vF.length >= 2) {
+    const f = GR_UNITES[L0.u].f, sens = L0.sens || 0;
+    let iMax = vF[0], iMin = vF[0]; for (const i of vF) { if (L0.v[i] > L0.v[iMax]) iMax = i; if (L0.v[i] < L0.v[iMin]) iMin = i; }
+    const [iB, iP] = sens < 0 ? [iMin, iMax] : [iMax, iMin];
+    notes.push(`<span>${sens ? "Meilleur jour" : "Le plus haut"} (${echap(L0.nom)}) : <b>${echap(grJour(G.jours[iB]))} · ${echap(f(L0.v[iB]))}</b></span>`);
+    notes.push(`<span>${sens ? "Pire jour" : "Le plus bas"} : <b>${echap(grJour(G.jours[iP]))} · ${echap(f(L0.v[iP]))}</b></span>`);
+  }
+  const Mg = choisis.find(x => x.k === "marge" || x.k === "benef");
+  if (Mg && !G.o.pasPerte) { const j = iF.filter(i => Mg.v[i] != null), k = j.filter(i => Mg.v[i] < 0).length;
+    if (j.length) notes.push(k ? `<span class="mal">En perte : <b>${k} jour${k > 1 ? "s" : ""} sur ${j.length}</b></span>` : `<span class="bon">Aucun jour en perte sur ${j.length}</span>`); }
+  const Ro = choisis.find(x => x.k === "roas");
+  if (Ro && G.o.seuil) { const j = iF.filter(i => Ro.v[i] != null), k = j.filter(i => Ro.v[i] >= G.o.seuil).length;
+    if (j.length) notes.push(`<span>ROAS au-dessus du seuil (${echap(grX(G.o.seuil))}) : <b>${k} jour${k > 1 ? "s" : ""} sur ${j.length}</b></span>`); }
+  return tuiles + `<div class="gc-pan" style="--lead:${lead}">
+      <div class="gc-r"></div>
+      <div class="gc-z" data-gc="${id}">${html}
+        <div class="gc-o"><i class="gc-cur"></i>${iso.map(p => `<i class="gc-iso" style="left:${p.x.toFixed(2)}%;top:${(p.top + p.y).toFixed(1)}px;background:${p.c}"></i>`).join("")}${hov.map(h => `<i class="gc-pt" data-k="${h.k}" style="background:${h.c}"></i>`).join("")}</div></div>
+      <div class="gc-x">${axe}<span class="c"></span></div>
+    </div>${notes.length ? `<div class="gc-n">${notes.join("")}</div>` : ""}`;
+}
+/* pose le point sur le jour i (null = le dernier jour) : trait, points, valeurs écrites, courbe éclaircie après */
+function grPose(z, i) {
+  const G = GRD[z.dataset.gc]; if (!G || !G.hov) return;
+  const n = G.jours.length; if (!n) return;
+  if (i == null) i = n - 1;
+  const xp = G.X(i) / G.W * 100;
+  z.querySelector(".gc-cur").style.left = xp + "%";
+  z.querySelectorAll(".gc-clip").forEach(r => r.setAttribute("width", (i >= n - 1 ? G.W + 20 : G.X(i) + 10).toFixed(1)));
+  for (const h of G.hov) { const pt = z.querySelector(`.gc-pt[data-k="${h.k}"]`); if (!pt) continue;
+    if (h.ys[i] == null) pt.style.visibility = "hidden";
+    else { pt.style.visibility = "visible"; pt.style.left = xp + "%"; pt.style.top = (h.top + h.ys[i]) + "px"; } }
+  const pan = z.closest(".gc-pan"), r = pan && pan.querySelector(".gc-r"), c = pan && pan.querySelector(".gc-x .c");
+  if (r) {
+    r.textContent = "";
+    const t = document.createElement("small");
+    t.textContent = G.encours && i === n - 1 ? "Aujourd'hui · en cours" : grJour(G.jours[i]);
+    r.appendChild(t);
+    for (const h of G.hov) { const l = document.createElement("span"), ci = document.createElement("i"), b = document.createElement("b");
+      ci.style.background = h.c; l.append(ci, document.createTextNode(h.nom + " ")); b.textContent = h.v[i] == null ? "—" : h.f(h.v[i]); l.appendChild(b); r.appendChild(l); }
+  }
+  // les dates de l'axe trop proches de la pastille du jour pointé s'effacent (pas de chevauchement)
+  if (pan) { const w = (pan.querySelector(".gc-x") || {}).clientWidth || 300, marge = 4600 / w;
+    pan.querySelectorAll(".gc-x span:not(.c)").forEach(sp => { sp.style.visibility = Math.abs(parseFloat(sp.style.left) - xp) < marge ? "hidden" : ""; }); }
+  if (c) { c.textContent = G.encours && i === n - 1 ? "auj." : ddmm(G.jours[i]); c.style.left = xp + "%";
+    c.style.transform = xp < 6 ? "translateX(-15%)" : xp > 94 ? "translateX(-85%)" : "translateX(-50%)"; }
 }
 function grBrancher() {
   if (window.__grOk) return; window.__grOk = true;
+  let actif = null;
   const bouge = e => {
     const z = e.target && e.target.closest ? e.target.closest(".gc-z") : null;
-    document.querySelectorAll(".gc-z.on").forEach(x => { if (x !== z) x.classList.remove("on"); });
+    if (actif && actif !== z && actif.isConnected) grPose(actif, null);
+    actif = z;
     if (!z) return;
-    const G = GRD[z.dataset.gc]; if (!G || !G.hov) return;
-    const r = z.getBoundingClientRect(), n = G.jours.length; if (!n || !r.width) return;
-    const i = n > 1 ? Math.max(0, Math.min(n - 1, Math.round((e.clientX - r.left) / r.width * (n - 1)))) : 0;
-    const xp = n > 1 ? i / (n - 1) * 100 : 50;
-    z.classList.add("on");
-    z.querySelector(".gc-cur").style.left = xp + "%";
-    for (const h of G.hov) { const pt = z.querySelector(`.gc-pt[data-k="${h.k}"]`); if (!pt) continue;
-      if (h.ys[i] == null) pt.style.visibility = "hidden"; else { pt.style.visibility = "visible"; pt.style.left = xp + "%"; pt.style.top = (h.top + h.ys[i]) + "px"; } }
-    const tip = z.querySelector(".gc-tip");
-    tip.textContent = "";
-    const t = document.createElement("small"); t.textContent = maj1(JOURS3[new Date(G.jours[i] + "T12:00:00Z").getUTCDay()]) + " " + ddmm(G.jours[i]); tip.appendChild(t);
-    for (const h of G.hov) { const l = document.createElement("div"), c = document.createElement("i"), nm = document.createElement("span"), b = document.createElement("b");
-      c.style.background = h.c; nm.textContent = h.nom; b.textContent = h.v[i] == null || !isFinite(h.v[i]) ? "—" : h.f(h.v[i]);
-      l.append(c, nm, b); tip.appendChild(l); }
-    const gauche = xp > 55;
-    tip.style.left = gauche ? "" : `calc(${xp}% + 12px)`; tip.style.right = gauche ? `calc(${100 - xp}% + 12px)` : "";
+    const G = GRD[z.dataset.gc]; if (!G) return;
+    const o = z.querySelector(".gc-o"), r = o.getBoundingClientRect(), n = G.jours.length; if (!n || !r.width) return;
+    grPose(z, n > 1 ? Math.max(0, Math.min(n - 1, Math.round((e.clientX - r.left) / r.width * (n - 1)))) : 0);
   };
   document.addEventListener("pointermove", bouge, { passive: true });
   document.addEventListener("pointerdown", bouge, { passive: true });
@@ -2151,67 +2289,114 @@ function grBrancher() {
     if (b.dataset.gcp) { const r = G.raccourcis.find(x => x.k === k); if (r) GRS[id] = r.m.slice(); }
     else { const s = GRS[id] || []; GRS[id] = s.includes(k) ? s.filter(x => x !== k) : s.concat(k); }
     try { localStorage.setItem("gr_" + id, JSON.stringify(GRS[id])); } catch (er) {}
-    const w = document.getElementById("gc-" + id); if (w) w.innerHTML = grInterieur(id);
+    const w = document.getElementById("gc-" + id); if (!w) return;
+    const sx = (w.querySelector(".gc-tu") || {}).scrollLeft || 0;
+    w.innerHTML = grInterieur(id);
+    const tu = w.querySelector(".gc-tu"); if (tu) tu.scrollLeft = sx;
+    const z = w.querySelector(".gc-z"); if (z) grPose(z, null);
   });
 }
 function grStyle() {
   if (document.getElementById("gr-style")) return;
   const st = document.createElement("style"); st.id = "gr-style";
   st.textContent = `
-  .gc{display:flex;flex-direction:column;gap:10px;min-width:0}
-  .gc-pre{display:flex;flex-wrap:wrap;gap:6px}
-  .gc-pre button{border:1px solid var(--bord);background:var(--carte2,var(--carte));color:var(--texte);border-radius:999px;padding:6px 13px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
-  .gc-pre button.actif{background:var(--accent);border-color:var(--accent);color:#fff}
-  .gc-chips{display:flex;flex-wrap:wrap;gap:6px}
-  .gc-chip{display:flex;align-items:center;gap:7px;border:1px solid var(--bord);background:none;color:var(--doux);border-radius:12px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer;min-width:0}
-  .gc-chip i{width:10px;height:10px;border-radius:50%;border:2px solid var(--c);flex:0 0 auto}
-  .gc-chip b{color:var(--doux);font-weight:700;white-space:nowrap}
-  .gc-chip.on{background:var(--fond);border-color:var(--c);color:var(--texte)}
-  .gc-chip.on i{background:var(--c)}.gc-chip.on b{color:var(--texte)}
-  .gc-vide{padding:30px 10px;text-align:center;color:var(--doux);font-size:13px;border:1px dashed var(--bord);border-radius:14px}
-  .gc-z{position:relative;touch-action:pan-y;cursor:crosshair;margin-top:4px}
-  .gc-b{position:relative}
-  .gc-b svg{width:100%;height:100%;display:block;overflow:visible}
-  .gc-u{position:absolute;left:0;top:-2px;font-size:11px;color:var(--tres-doux);pointer-events:none;background:var(--carte);padding:0 6px 0 0;border-radius:4px;z-index:1}
-  .gc-l{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
-  .gc-g{stroke:var(--bord);stroke-width:1;stroke-dasharray:2 4;vector-effect:non-scaling-stroke}
-  .gc-0{stroke:var(--tres-doux);stroke-width:1;vector-effect:non-scaling-stroke}
-  .gc-x{position:relative;height:16px;font-size:11px;color:var(--tres-doux)}
-  .gc-x span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
-  .gc-x span:first-child{transform:none}.gc-x span:last-child{transform:translateX(-100%)}
-  .gc-cur{position:absolute;top:0;bottom:0;width:1px;background:var(--tres-doux);display:none;pointer-events:none}
-  .gc-pt{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;box-shadow:0 0 0 2px var(--carte);display:none;pointer-events:none;z-index:2}
-  .gc-tip{position:absolute;top:0;background:var(--texte);color:var(--fond);border-radius:10px;padding:7px 10px;font-size:12px;display:none;pointer-events:none;z-index:5;min-width:130px;line-height:1.4}
-  .gc-tip small{display:block;font-size:11px;opacity:.75;margin-bottom:2px}
-  .gc-tip div{display:flex;align-items:center;gap:6px;white-space:nowrap}
-  .gc-tip i{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
-  .gc-tip span{flex:1}.gc-tip b{font-weight:700;margin-left:8px}
-  .gc-z.on .gc-cur,.gc-z.on .gc-tip,.gc-z.on .gc-pt{display:block}`;
+  .gc{display:flex;flex-direction:column;gap:12px;min-width:0;--g:46px;container-type:inline-size}
+  .gc-pre{display:inline-flex;flex-wrap:wrap;gap:3px;padding:4px;border-radius:999px;background:var(--carte2);border:1px solid var(--bord);align-self:flex-start;max-width:100%}
+  .gc-pre button{border:0;background:none;color:var(--doux);border-radius:999px;padding:7px 15px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap}
+  .gc-pre button:hover{color:var(--texte)}
+  .gc-pre button.actif{background:var(--texte);color:var(--fond)}
+  .gc-tu{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:8px}
+  .gc-t{min-width:0;text-align:left;border:1.5px solid var(--bord);background:var(--carte);border-radius:16px;padding:10px 12px 11px;font:inherit;color:var(--texte);cursor:pointer;display:flex;flex-direction:column;gap:4px;transition:background .15s,border-color .15s;min-height:0}
+  .gc-t .n{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--doux);font-weight:650;line-height:1.25}
+  .gc-t .n i{width:10px;height:10px;border-radius:50%;border:2px solid var(--c);flex:0 0 auto;box-sizing:border-box}
+  .gc-t .v{font-size:21px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--doux);line-height:1.15}
+  .gc-t .s{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:11.5px;color:var(--tres-doux);line-height:1.3}
+  .gc-t .tr{font-weight:750;color:var(--doux)}.gc-t .tr.bon{color:var(--vert)}.gc-t .tr.mal{color:var(--rouge)}
+  .gc-t.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,var(--carte2))}
+  .gc-t.on .n i{background:var(--c)}.gc-t.on .v{color:var(--texte)}
+  .gc-t:not(.on) .tr{opacity:.75}
+  .gc-leg{font-size:11.5px;color:var(--tres-doux);margin-top:-4px}
+  .gc-vide{padding:30px 10px;text-align:center;color:var(--doux);font-size:13px;border:1px dashed var(--bord);border-radius:18px}
+  .gc-pan{position:relative;overflow:hidden;border-radius:22px;padding:16px 16px 10px 12px;background:var(--carte2);
+    background:linear-gradient(165deg,color-mix(in srgb,var(--lead) 15%,var(--carte2)) 0%,color-mix(in srgb,var(--lead) 4%,var(--carte2)) 55%,var(--carte2) 100%);
+    border:1px solid color-mix(in srgb,var(--lead) 25%,var(--bord))}
+  .gc-pan::before{content:"";position:absolute;width:320px;height:320px;right:-110px;top:-170px;border-radius:50%;background:var(--lead);opacity:.13;filter:blur(50px);pointer-events:none}
+  .gc-r{position:relative;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 18px;min-height:24px;margin:0 0 12px var(--g)}
+  .gc-r small{font-size:11.5px;color:var(--doux);font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin-right:2px}
+  .gc-r span{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--doux)}
+  .gc-r span i{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+  .gc-r span b{color:var(--texte);font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;margin-left:2px}
+  .gc-z{position:relative;touch-action:pan-y;cursor:crosshair}
+  .gc-bt{display:flex;flex-wrap:wrap;gap:12px;height:20px;align-items:center;margin-left:var(--g);font-size:11.5px;font-weight:700;color:var(--doux)}
+  .gc-bt span{display:inline-flex;align-items:center;gap:5px}.gc-bt i{width:8px;height:8px;border-radius:50%}
+  .gc-bt span.s{font-weight:600}.gc-bt span.s i{width:16px;height:0;border-radius:0;border-top:1.5px dashed color-mix(in srgb,var(--texte) 60%,transparent)}
+  .gc-b{position:relative;margin-left:var(--g)}
+  .gc-b svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
+  .gc-y{position:absolute;right:100%;margin-right:9px;transform:translateY(-50%);font-size:11px;color:var(--tres-doux);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1}
+  .gc-ref{position:absolute;right:2px;transform:translateY(-120%);font-size:10.5px;font-weight:750;color:var(--doux);background:var(--carte2);padding:1px 7px;border-radius:7px;white-space:nowrap;z-index:1;pointer-events:none}
+  .gc-ref.perte{color:var(--rouge);transform:translateY(-130%)}
+  .gc-g{stroke:var(--texte);stroke-opacity:.08;stroke-width:1;vector-effect:non-scaling-stroke}
+  .gc-0{stroke:var(--texte);stroke-opacity:.3;stroke-width:1;vector-effect:non-scaling-stroke}
+  .gc-s{stroke:var(--texte);stroke-opacity:.55;stroke-width:1.2;stroke-dasharray:6 5;vector-effect:non-scaling-stroke}
+  .gc-perte{fill:var(--rouge);opacity:.07}
+  .gc-l{fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+  .gc-l.fond{opacity:.25}.gc-l.ec{stroke-dasharray:3 6}
+  .gc-o{position:absolute;top:0;bottom:0;left:var(--g);right:0;pointer-events:none}
+  .gc-cur{position:absolute;top:0;bottom:0;border-left:1.5px dashed color-mix(in srgb,var(--texte) 45%,transparent)}
+  .gc-pt{position:absolute;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;box-shadow:0 0 0 3px var(--fond),0 2px 8px rgba(0,0,0,.2);z-index:2}
+  .gc-iso{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%}
+  .gc-x{position:relative;height:24px;margin:8px 0 0 var(--g);font-size:11px;color:var(--tres-doux);font-variant-numeric:tabular-nums}
+  .gc-x span{position:absolute;top:4px;transform:translateX(-50%);white-space:nowrap}
+  .gc-x span.d{transform:translateX(-15%)}.gc-x span.f{transform:translateX(-85%)}
+  .gc-x span.c{top:0;background:var(--texte);color:var(--fond);font-weight:750;padding:3px 9px;border-radius:999px;z-index:2}
+  .gc-n{display:flex;flex-wrap:wrap;gap:8px}
+  .gc-n span{font-size:12.5px;background:var(--carte2);border:1px solid var(--bord);border-radius:999px;padding:6px 12px;color:var(--doux);line-height:1.3}
+  .gc-n b{color:var(--texte);font-weight:750}
+  .gc-n .mal{border-color:color-mix(in srgb,var(--rouge) 35%,var(--bord))}.gc-n .mal b{color:var(--rouge)}
+  .gc-n .bon{border-color:color-mix(in srgb,var(--vert) 35%,var(--bord));color:var(--vert);font-weight:700}
+  @container (max-width:900px){ .gc-tu[data-nb="5"],.gc-tu[data-nb="6"]{grid-template-columns:repeat(3,minmax(0,1fr))} }
+  @container (max-width:600px){
+    .gc-tu,.gc-tu[data-nb]{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px;scrollbar-width:none}
+    .gc-tu::-webkit-scrollbar{display:none}
+    .gc-t{flex:0 0 134px;scroll-snap-align:start}
+    .gc-t .v{font-size:19px}
+    .gc-pre{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;align-self:stretch}
+    .gc-pre::-webkit-scrollbar{display:none}
+    .gc-pre button{flex:0 0 auto}
+  }
+  @media (max-width:560px){
+    .gc{--g:40px}
+    .gc-pan{padding:14px 12px 8px 8px;border-radius:20px}
+    .gc-r span b{font-size:15px}
+    .gc-pre button{padding:7px 12px;font-size:12.5px}
+  }`;
   document.head.appendChild(st);
 }
-/* Saint Muse : la marge est connue (barème fournisseur) */
+/* Saint Muse : la marge est connue (barème fournisseur) → seuil de rentabilité du ROAS sur la période */
 function grDashSaintMuse(dates) {
   const jours = grJours(dates, d => { const a = agreger([d]); return a.ca || a.spend; });
-  const A = jours.map(d => agreger([d])), T = agreger(jours);
+  const C = ds => { const a = agreger(ds);
+    return { ca: a.ca, marge: a.contribution, pub: a.spend, roas: a.spend ? a.roas : null, margep: a.ca ? a.marge * 100 : null, cmd: a.n }; };
+  const be = jours.length ? agreger(jours).be : 0;
   return { jours, html: grGrand("sm", jours, [
-    { k: "ca", nom: "Chiffre d'affaires", u: "usd", c: "bleu", v: A.map(a => a.ca), tot: grUsd(T.ca) },
-    { k: "marge", nom: "Marge ($)", u: "usd", c: "aqua", v: A.map(a => a.contribution), tot: grUsd(T.contribution) },
-    { k: "pub", nom: "Dépense pub", u: "usd", c: "orange", v: A.map(a => a.spend), tot: grUsd(T.spend) },
-    { k: "roas", nom: "ROAS", u: "x", c: "violet", v: A.map(a => a.spend ? a.roas : null), tot: T.spend ? grX(T.roas) : "—" },
-    { k: "margep", nom: "Marge (%)", u: "pct", c: "rouge", v: A.map(a => a.ca ? a.marge * 100 : null), tot: T.ca ? grPct(T.marge * 100) : "—" },
-    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", v: A.map(a => a.n), tot: grN(T.n) }],
+    { k: "ca", nom: "Chiffre d'affaires", u: "usd", c: "bleu", sens: 1, cumul: true },
+    { k: "marge", nom: "Marge ($)", u: "usd", c: "aqua", sens: 1, cumul: true },
+    { k: "pub", nom: "Dépense pub", u: "usd", c: "orange", sens: 0, cumul: true },
+    { k: "roas", nom: "ROAS", u: "x", c: "violet", sens: 1 },
+    { k: "margep", nom: "Marge (%)", u: "pct", c: "rouge", sens: 1 },
+    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true }], C,
     [{ k: "cm", nom: "CA et marge", m: ["ca", "marge"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }, { k: "cpm", nom: "CA, pub et marge", m: ["ca", "pub", "marge"] }],
-    ["ca", "marge"]) };
+    ["ca", "marge"], { seuil: be > 0 ? be : null }) };
 }
-/* Une boutique SANS barème (Amysiaa, Romyrosia) : jamais de marge (coût fournisseur pas connu) */
+/* Une boutique SANS barème (Amysiaa, Romyrosia) : jamais de marge ni de seuil (coût fournisseur pas connu) */
 function grDashBoutique(J, dates, bid) {
   const jours = grJours(dates, d => { const j = J[d] || {}; return j.ca || j.pin || j.meta; });
-  const A = jours.map(d => aggBoutique(J, [d])), T = aggBoutique(J, jours);
+  const C = ds => { const a = aggBoutique(J, ds); return { ca: a.ca, pub: a.pub, roas: a.pub ? a.roas : null, cmd: a.n }; };
   return { jours, html: grGrand("b-" + (bid || "x"), jours, [
-    { k: "ca", nom: "Chiffre d'affaires", u: "usd", c: "bleu", v: A.map(a => a.ca), tot: grUsd(T.ca) },
-    { k: "pub", nom: "Pub lue", u: "usd", c: "orange", v: A.map(a => a.pub), tot: grUsd(T.pub) },
-    { k: "roas", nom: "ROAS", u: "x", c: "violet", v: A.map(a => a.pub ? a.roas : null), tot: T.pub ? grX(T.roas) : "—" },
-    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", v: A.map(a => a.n), tot: grN(T.n) }],
+    { k: "ca", nom: "Chiffre d'affaires", u: "usd", c: "bleu", sens: 1, cumul: true },
+    { k: "pub", nom: "Pub lue", u: "usd", c: "orange", sens: 0, cumul: true },
+    { k: "roas", nom: "ROAS", u: "x", c: "violet", sens: 1 },
+    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true }], C,
     [{ k: "cp", nom: "CA et pub", m: ["ca", "pub"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }],
     ["ca", "pub"]) };
 }
@@ -2219,33 +2404,36 @@ function grDashBoutique(J, dates, bid) {
 function grDashToutes(dates) {
   const auj = bqAujourdhui(), G = ds => bqGlobal({ dates: ds, couts: ds, auj }).T;
   const jours = grJours(dates, d => { const t = G([d]); return t.ca || t.pub; });
-  const A = jours.map(d => G([d])), T = G(jours);
+  const T = G(jours);
+  const C = ds => { const t = G(ds);
+    return { ca: t.ca, benef: t.benef, pub: t.pub, roas: t.pub ? t.ca / t.pub : null, margep: t.ca ? t.benef / t.ca * 100 : null, cmd: t.n }; };
   return { jours, html: grGrand("toutes", jours, [
-    { k: "ca", nom: "Chiffre d'affaires", u: "usd", c: "bleu", v: A.map(t => t.ca), tot: grUsd(T.ca) },
-    { k: "benef", nom: T.incomplet ? "Bénéfice (une partie avant coût fournisseur)" : "Bénéfice", u: "usd", c: "aqua", v: A.map(t => t.benef), tot: grUsd(T.benef) },
-    { k: "pub", nom: "Dépense pub", u: "usd", c: "orange", v: A.map(t => t.pub), tot: grUsd(T.pub) },
-    { k: "roas", nom: "ROAS", u: "x", c: "violet", v: A.map(t => t.pub ? t.ca / t.pub : null), tot: T.pub ? grX(T.ca / T.pub) : "—" },
-    { k: "margep", nom: "Marge (%)", u: "pct", c: "rouge", v: A.map(t => t.ca ? t.benef / t.ca * 100 : null), tot: T.ca ? grPct(T.benef / T.ca * 100) : "—" },
-    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", v: A.map(t => t.n), tot: grN(T.n) }],
+    { k: "ca", nom: "Chiffre d'affaires", u: "usd", c: "bleu", sens: 1, cumul: true },
+    { k: "benef", nom: T.incomplet ? "Bénéfice (une partie avant coût fournisseur)" : "Bénéfice", u: "usd", c: "aqua", sens: 1, cumul: true },
+    { k: "pub", nom: "Dépense pub", u: "usd", c: "orange", sens: 0, cumul: true },
+    { k: "roas", nom: "ROAS", u: "x", c: "violet", sens: 1 },
+    { k: "margep", nom: "Marge (%)", u: "pct", c: "rouge", sens: 1 },
+    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true }], C,
     [{ k: "cb", nom: "CA et bénéfice", m: ["ca", "benef"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }, { k: "cpb", nom: "CA, pub et bénéfice", m: ["ca", "pub", "benef"] }],
-    ["ca", "benef"]) };
+    ["ca", "benef"], { pasPerte: !!T.incomplet }) };
 }
 /* Triple Free : chaque chiffre du tableau, jour par jour (même canal, même attribution que l'écran) */
 function grTripleFree(bid, dates, canal, prem, T) {
   const R1 = d => tfCalcul(bid, [d], canal, T);
   const jours = grJours(dates, d => { const r = R1(d); return r && (r.pub.sp || r.pub.s || r.tot.n); });
-  const P = jours.map(d => (R1(d) || {}).pub || {}), S = (tfCalcul(bid, jours, canal, T) || {}).pub || {};
   const V = x => (prem ? x.vF : x.v) || 0, CA = x => (prem ? x.caF : x.ca) || 0;
-  const t = (v, f) => v == null ? "—" : f(v);
+  const C = ds => { const x = (tfCalcul(bid, ds, canal, T) || {}).pub || {};
+    return { sp: x.sp || 0, roas: x.sp ? CA(x) / x.sp : null, cmd: V(x), atc: x.atc || 0, cpa: V(x) ? x.sp / V(x) : null,
+      cpm: x.im ? x.sp / x.im * 1000 : null, cpc: x.cl ? x.sp / x.cl : null, ctr: x.im ? x.cl / x.im * 100 : null }; };
   return { jours, html: grGrand("tf", jours, [
-    { k: "sp", nom: "Dépense", u: "usd", c: "orange", v: P.map(x => x.sp || 0), tot: grUsd(S.sp || 0) },
-    { k: "roas", nom: "ROAS", u: "x", c: "bleu", v: P.map(x => x.sp ? CA(x) / x.sp : null), tot: t(S.sp ? CA(S) / S.sp : null, grX) },
-    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", v: P.map(V), tot: grN(V(S)) },
-    { k: "atc", nom: "Ajouts panier", u: "n", c: "magenta", v: P.map(x => x.atc || 0), tot: grN(S.atc || 0) },
-    { k: "cpa", nom: "CPA", u: "usdu", c: "rouge", v: P.map(x => V(x) ? x.sp / V(x) : null), tot: t(V(S) ? S.sp / V(S) : null, grUsd) },
-    { k: "cpm", nom: "CPM", u: "usdu", c: "aqua", v: P.map(x => x.im ? x.sp / x.im * 1000 : null), tot: t(S.im ? S.sp / S.im * 1000 : null, grUsd) },
-    { k: "cpc", nom: "CPC", u: "usdu", c: "violet", v: P.map(x => x.cl ? x.sp / x.cl : null), tot: t(S.cl ? S.sp / S.cl : null, grUsd) },
-    { k: "ctr", nom: "CTR", u: "pct", c: "vert", v: P.map(x => x.im ? x.cl / x.im * 100 : null), tot: t(S.im ? S.cl / S.im * 100 : null, grPct) }],
+    { k: "sp", nom: "Dépense", u: "usd", c: "orange", sens: 0, cumul: true },
+    { k: "roas", nom: "ROAS", u: "x", c: "bleu", sens: 1 },
+    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true },
+    { k: "atc", nom: "Ajouts panier", u: "n", c: "magenta", sens: 1, cumul: true },
+    { k: "cpa", nom: "CPA", u: "usdu", c: "rouge", sens: -1 },
+    { k: "cpm", nom: "CPM", u: "usdu", c: "aqua", sens: -1 },
+    { k: "cpc", nom: "CPC", u: "usdu", c: "violet", sens: -1 },
+    { k: "ctr", nom: "CTR", u: "pct", c: "vert", sens: 1 }], C,
     [{ k: "sr", nom: "Dépense et ROAS", m: ["sp", "roas"] }, { k: "ct", nom: "Coût du trafic", m: ["cpm", "cpc", "ctr"] },
      { k: "vt", nom: "Ventes", m: ["cmd", "atc", "cpa"] }],
     ["sp", "roas"]) };
