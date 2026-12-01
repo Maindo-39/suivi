@@ -715,7 +715,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v65";
+const VERSION = "v66";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -2075,11 +2075,31 @@ function perLib(st) {
 }
 function perBarre(st) {
   perStyle();
-  const cal = st.per === "cal" && st.a;
+  // 01/12 (retour propriétaire : « je veux juste cliquer sur les flèches pour voir hier ») : ‹ › autour du 📅
+  const t = toutesLesDates(), auj = t[t.length - 1] || "", hierD = auj ? plusJours(auj, -1) : "", ds = perDates(st);
+  const unJour = st.per === "hier" || (st.per === "cal" && st.a && (!st.b || st.b === st.a));
+  const jour = st.per === "hier" ? hierD : st.a;
+  const cal = st.per === "hier" || (st.per === "cal" && st.a);
+  const lib = !cal ? `<span class="lg">Choisir les dates</span><span class="ct">Dates</span>`
+    : unJour ? (jour === hierD ? "Hier · " : "") + perJJMM(jour) : perJJMM(st.a) + " → " + perJJMM(st.b);
+  const av = ds.length && t.length && ds[0] > t[0], ap = ds.length && ds[ds.length - 1] < auj;
   return `<div class="per-barre">${PER_BOUTONS.map(([v, l]) => `<button data-perb="${v}" class="${st.per === v ? "actif" : ""}">${l}</button>`).join("")}
-    <button data-perb="cal" class="per-cal ${cal ? "actif" : ""}" title="Choisir un jour ou une période">📅 ${cal
-      ? (st.b && st.b !== st.a ? perJJMM(st.a) + " → " + perJJMM(st.b) : perJJMM(st.a))
-      : `<span class="lg">Choisir les dates</span><span class="ct">Dates</span>`}</button></div>`;
+    <span class="per-nav"><button class="per-fl" data-perf="-1" ${av ? "" : "disabled"} title="${unJour || st.per === 1 ? "Le jour d'avant" : "La période d'avant"}" aria-label="Avant">‹</button><button data-perb="cal" class="per-cal ${cal ? "actif" : ""}" title="Choisir un jour ou une période">📅 ${lib}</button><button class="per-fl" data-perf="1" ${ap ? "" : "disabled"} title="${unJour ? "Le jour d'après" : "La période d'après"}" aria-label="Après">›</button></span></div>`;
+}
+/* recule (sens −1) ou avance (+1) la sélection d'autant de jours qu'elle en compte : un jour → le jour d'avant,
+   7 jours → les 7 d'avant. Jamais après aujourd'hui, jamais avant le premier jour connu. */
+function perDecaler(st, sens) {
+  const t = toutesLesDates(), ds = perDates(st); if (!t.length || !ds.length) return false;
+  const deb = t[0], auj = t[t.length - 1], d0 = ds[0], d1 = ds[ds.length - 1];
+  const n = Math.round((Date.parse(d1 + "T12:00:00Z") - Date.parse(d0 + "T12:00:00Z")) / 864e5) + 1;
+  let a = plusJours(d0, sens * n), b = plusJours(d1, sens * n);
+  if (b > auj) { b = auj; a = plusJours(auj, -(n - 1)); }
+  if (a < deb) { a = deb; b = plusJours(deb, n - 1); if (b > auj) b = auj; }
+  if (a === d0 && b === d1) return false;
+  if (b === auj && PER_BOUTONS.some(([v]) => v === n)) { st.per = n; st.a = st.b = null; }
+  else if (n === 1 && a === plusJours(auj, -1)) { st.per = "hier"; st.a = st.b = null; }
+  else { st.per = "cal"; st.a = a; st.b = b; }
+  return true;
 }
 function perBrancher(racine, st, refaire) {
   if (!racine) return;
@@ -2087,58 +2107,7 @@ function perBrancher(racine, st, refaire) {
     if (b.dataset.perb === "cal") perPopup(st, refaire);
     else { st.per = +b.dataset.perb; st.a = st.b = null; refaire(); }
   });
-}
-/* Le calendrier en pop-up : 1er appui = le 1er jour (il s'allume), 2e appui = le dernier jour → appliqué ;
-   « Seulement ce jour » pour un seul jour. Échap, ✕ ou un appui à côté = fermer sans rien changer. */
-function perPopup(st, refaire, opts) {
-  opts = opts || {};   // 01/12 : { titre, choix: [[valeur, libellé]] (boutons rapides en haut), aide }
-  perStyle();
-  const t = toutesLesDates(); if (!t.length) return;
-  const auj = t[t.length - 1], prem = t[0];
-  const P = { ym: (st.per === "cal" && st.a ? st.a : auj).slice(0, 7), att: null };
-  let fond = document.getElementById("per-fond");
-  if (fond) fond.remove();
-  fond = document.createElement("div"); fond.id = "per-fond"; document.body.appendChild(fond);
-  const fermer = () => { fond.remove(); document.removeEventListener("keydown", esc); };
-  const esc = e => { if (e.key === "Escape") fermer(); };
-  document.addEventListener("keydown", esc);
-  fond.onclick = e => { if (e.target === fond) fermer(); };
-  const appliquer = (a, b) => { st.per = "cal"; st.a = a; st.b = b && b !== a ? b : null; fermer(); refaire(); };
-  const dessiner = () => {
-    const an = +P.ym.slice(0, 4), mo = +P.ym.slice(5, 7) - 1;
-    const sa = P.att || (st.per === "cal" ? st.a : null), sb = P.att ? null : (st.per === "cal" ? (st.b || st.a) : null);
-    let cases = ["L", "M", "M", "J", "V", "S", "D"].map(j => `<div class="per-js">${j}</div>`).join("")
-      + `<div></div>`.repeat((new Date(Date.UTC(an, mo, 1)).getUTCDay() + 6) % 7);
-    for (let d = 1, nb = new Date(Date.UTC(an, mo + 1, 0)).getUTCDate(); d <= nb; d++) {
-      const iso = P.ym + "-" + String(d).padStart(2, "0"), off = iso > auj || iso < prem;
-      const cl = (iso === auj ? " ajd" : "") + (sa && (iso === sa || iso === sb) ? " sel" : sa && sb && iso > sa && iso < sb ? " dans" : "")
-        + (P.att === iso ? " att" : "");
-      cases += off ? `<div class="per-c off">${d}</div>` : `<button class="per-c${cl}" data-pj="${iso}">${d}</button>`;
-    }
-    fond.innerHTML = `<div class="per-pop" role="dialog" aria-label="${echap(opts.titre || "Choisir les dates")}">
-        <div class="per-tete"><b>${echap(opts.titre || "Choisir les dates")}</b><button class="per-x" data-px aria-label="Fermer">✕</button></div>
-        ${opts.choix ? `<div class="per-rapide">${opts.choix.map(([v, l]) => `<button data-prv="${v}" class="${String(st.per) === String(v) ? "actif" : ""}">${echap(l)}</button>`).join("")}</div>
-          ${opts.aide ? `<div class="per-indic" style="margin:0 0 8px">${echap(opts.aide)}</div>` : ""}<div class="per-ou">ou un jour / une période :</div>` : ""}
-        <div class="per-mois"><button data-pm="-1" ${P.ym <= prem.slice(0, 7) ? "disabled" : ""} aria-label="Mois précédent">‹</button>
-          <b>${MOIS[mo]} ${an}</b><button data-pm="1" ${P.ym >= auj.slice(0, 7) ? "disabled" : ""} aria-label="Mois suivant">›</button></div>
-        <div class="per-grille">${cases}</div>
-        <div class="per-indic">${P.att ? `<b>1er jour : ${perJJMM(P.att)}.</b> Touche le dernier jour de la période.` : "Touche un jour. Puis un 2e jour pour une période."}</div>
-        ${P.att ? `<button class="per-ok" data-pseul>Seulement le ${perJJMM(P.att)}</button>` : ""}
-      </div>`;
-    fond.querySelector("[data-px]").onclick = fermer;
-    fond.querySelectorAll("[data-prv]").forEach(b => b.onclick = () => {
-      const v = b.dataset.prv; st.per = v === "hier" ? "hier" : +v; st.a = st.b = null; fermer(); refaire(); });
-    fond.querySelectorAll("[data-pm]").forEach(b => b.onclick = () => {
-      const d = new Date(P.ym + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + +b.dataset.pm); P.ym = d.toISOString().slice(0, 7); dessiner(); });
-    fond.querySelectorAll("[data-pj]").forEach(b => b.onclick = () => {
-      const iso = b.dataset.pj;
-      if (!P.att) { P.att = iso; dessiner(); return; }
-      const [x, y] = iso < P.att ? [iso, P.att] : [P.att, iso];
-      appliquer(x, y);
-    });
-    const seul = fond.querySelector("[data-pseul]"); if (seul) seul.onclick = () => appliquer(P.att, null);
-  };
-  dessiner();
+  racine.querySelectorAll("[data-perf]").forEach(b => b.onclick = () => { if (perDecaler(st, +b.dataset.perf)) refaire(); });
 }
 function perStyle() {
   if (document.getElementById("per-style")) return;
@@ -2150,7 +2119,10 @@ function perStyle() {
   .per-barre button.actif{background:var(--accent);border-color:var(--accent);color:var(--sur-accent)}
   .per-barre .per-cal{border-style:dashed}.per-barre .per-cal.actif{border-style:solid}
   .per-barre .ct{display:none}
-  @media (max-width:560px){.per-barre button{padding:7px 11px}.per-barre .lg{display:none}.per-barre .ct{display:inline}}
+  .per-nav{display:inline-flex;gap:6px;align-items:center}
+  .per-barre .per-fl{width:36px;padding:7px 0;font-size:17px;line-height:1;color:var(--texte)}
+  .per-barre .per-fl:disabled{opacity:.35;cursor:default}
+  @media (max-width:560px){.per-barre button{padding:7px 11px}.per-barre .per-fl{width:34px;padding:7px 0}.per-barre .lg{display:none}.per-barre .ct{display:inline}}
   #per-fond{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
     display:flex;align-items:center;justify-content:center;padding:16px}
   .per-pop{width:100%;max-width:360px;background:linear-gradient(var(--carte2),var(--carte2)),var(--fond);border:1px solid var(--bord);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.25);padding:16px}
@@ -2404,7 +2376,12 @@ function grInterieur(id) {
     const ap = plusJours(G.jourH, 1);
     navH = ch(auj, "Aujourd'hui") + ch(hier, "Hier") + `<button class="gc-fl" data-gcj="${id}|${plusJours(G.jourH, -1)}" title="Le jour d'avant" aria-label="Le jour d'avant">‹</button>`;
     navApres = `<button class="gc-fl" data-gcj="${id}|${ap}" ${ap > auj ? "disabled" : ""} title="Le jour d'après" aria-label="Le jour d'après">›</button>`;
-  } else if (G.canH) navH = `<button class="gc-j" data-gch="${id}|${auj}" title="Aujourd'hui heure par heure (puis Hier, ‹ ›)">⏱ Par heure</button>`;
+  } else {
+    const t = toutesLesDates(), ds = perDates(st);
+    navH = (G.canH ? `<button class="gc-j" data-gch="${id}|${auj}" title="Aujourd'hui heure par heure (puis Hier, ‹ ›)">⏱ Par heure</button>` : "")
+      + `<button class="gc-fl" data-gcf="${id}|-1" ${ds.length && ds[0] > t[0] ? "" : "disabled"} title="La période d'avant" aria-label="Avant">‹</button>`;
+    navApres = `<button class="gc-fl" data-gcf="${id}|1" ${ds.length && ds[ds.length - 1] < t[t.length - 1] ? "" : "disabled"} title="La période d'après" aria-label="Après">›</button>`;
+  }
   const tete = `<div class="gc-tete">
       <div class="gc-pre" role="group" aria-label="Raccourcis">${G.raccourcis.map(r => `<button data-gcp="${id}|${r.k}" class="${pareil(r.m) ? "actif" : ""}">${echap(r.nom)}</button>`).join("")}</div>
       <div class="gc-dates">${G.drill ? `<button class="gc-ret" data-gcr="${id}">← ${echap(G.perLib)}</button>` : ""}${navH}
@@ -2579,6 +2556,11 @@ function grBrancher() {
       else { GRP[id] = d === auj ? { per: 1, a: null, b: null } : d === plusJours(auj, -1) ? { per: "hier", a: null, b: null } : { per: "cal", a: d, b: d };
         try { localStorage.setItem("grp_" + id, JSON.stringify(GRP[id])); } catch (er) {} }
       GRPIN[id] = null; grRefaire(id); return; }
+    const f = cible.closest("[data-gcf]");
+    if (f) { const [id, sens] = f.dataset.gcf.split("|"); if (!GRSPEC[id]) return;
+      if (perDecaler(grPer(id), +sens)) { GRDRILL[id] = null; GRPIN[id] = null;
+        try { localStorage.setItem("grp_" + id, JSON.stringify(GRP[id])); } catch (er) {} grRefaire(id); }
+      return; }
     const ret = cible.closest("[data-gcr]");
     if (ret) { const id = ret.dataset.gcr; GRDRILL[id] = null; GRPIN[id] = null; grRefaire(id); return; }
     const dt = cible.closest("[data-gcd]");
