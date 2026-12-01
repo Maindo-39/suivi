@@ -715,7 +715,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v64";
+const VERSION = "v65";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -826,7 +826,10 @@ function abosDuJour(iso) {
   const ici = Object.entries(DECALES).filter(([k, v]) => v === iso).map(([k]) => ABOS.find(a => a.nom === k.split("|")[1]))
                 .filter(Boolean).map(a => ({ nom: a.nom + " (décalé)", montant: a.montant }));
   return [...ABOS.filter(a => a.jour === jm && !DECALES[iso + "|" + a.nom]), ...ici, ...ABOS_HEBDO.filter(a => a.jsem === js),
-          ...(VA_PREVU[iso] ? [{ nom: "Salaire VA (prévu)", montant: VA_PREVU[iso] }] : [])];
+          ...(VA_PREVU[iso] ? [{ nom: "Salaire VA (prévu)", montant: VA_PREVU[iso] }] : []),
+          // 01/12 : + les recharges d'outils (Kie, HeyGen) — après le 17/11 seulement :
+          // avant, FIXES_REELS a déjà tout ce qui a été prélevé (Kie compris) → jamais deux fois
+          ...bqRechargesDuJour(iso)];
 }
 function fixesJour(iso) { return abosDuJour(iso).reduce((s, a) => s + a.montant, 0); }
 
@@ -1315,7 +1318,23 @@ function rendreAbos() {
   const totMens = ABOS.reduce((s, a) => s + a.montant, 0);
   $("#abos").innerHTML = mens + hebdo +
     l("Salaire VA", "aux dates où tu la payes", 0).replace("$0.00", "réel") +
-    `<div class="ligne"><div class="nom"><div class="t"><b>Total mensuel</b></div></div><div class="chiffres"><b>${eur2(totMens)}</b></div></div>`;
+    `<div class="ligne"><div class="nom"><div class="t"><b>Total mensuel</b></div></div><div class="chiffres"><b>${eur2(totMens)}</b></div></div>` +
+    rechargesHtml();
+}
+/* 01/12 (demande du propriétaire) : les RECHARGES D'OUTILS (Kie, HeyGen) — total par outil,
+   le mois en cours et le mois d'avant. Source : compta/bareme.py RECHARGES_OUTILS (via le robot). */
+function rechargesHtml() {
+  const L = bqRechargesMois(), m = v => v ? eur2(v) : "—";
+  const t = `<div class="ligne" style="margin-top:14px;border-top:1px solid var(--bord)"><div class="nom"><div class="t"><b>Recharges outils${L.noms ? " (" + echap(L.noms) + ")" : ""}</b></div>
+    <small>pas des abonnements : rechargés au besoin</small></div></div>`;
+  if (!L.ok) return t + `<div class="vide-msg">Pas encore synchronisé avec la compta.</div>`;
+  if (!L.liste.length) return t + `<div class="vide-msg">Aucune recharge en ${L.libP} ni en ${L.libM}.</div>`;
+  return t + L.liste.map(x => `<div class="ligne"><div class="nom"><div class="t">${echap(x.nom)}</div>
+      <small>${maj1(L.libP)} : ${m(x.p)}</small></div>
+      <div class="chiffres"><b>${m(x.m)}</b><small style="display:block;color:var(--doux);font-size:11px">${L.libM}</small></div></div>`).join("")
+    + `<div class="ligne"><div class="nom"><div class="t"><b>Total</b></div><small>${maj1(L.libP)} : ${m(L.totP)}</small></div>
+      <div class="chiffres"><b>${m(L.totM)}</b><small style="display:block;color:var(--doux);font-size:11px">${L.libM}</small></div></div>
+      <div class="vide-msg" style="text-align:left;padding:8px 0 0;font-size:12px">Seulement ce qui a été payé. Compté dans le bénéfice le jour du paiement, comme un abonnement.</div>`;
 }
 
 /* ═════════ Toutes les boutiques (23/11) : une section de l'écran Compta ═════════
@@ -1337,7 +1356,33 @@ function bqAbosDuJour(iso) {
   for (const a of (A.hebdo || [])) if (a.jsem === wd) out.push({ nom: a.nom, montant: a.montant });
   const f = (A.factures_shopify || {})[iso];
   if (f != null) out.push({ nom: "Facture Shopify", montant: f });
-  return out;
+  return out.concat(bqRechargesDuJour(iso));
+}
+/* 01/12 : les RECHARGES D'OUTILS (Kie, HeyGen… : pas des abonnements, rechargés au besoin).
+   Source : compta/bareme.py RECHARGES_OUTILS, poussée au robot avec les abonnements. Comptées le jour
+   du paiement, exactement comme un abonnement — jamais devinées, seulement ce qui a été payé. */
+function bqRechargesDuJour(iso) {
+  const A = (D.boutiques || {}).abos;
+  if (!A || iso < (A.debut || "")) return [];
+  return ((A.recharges_outils || {})[iso] || []).map(x => ({ nom: x.nom, montant: +x.montant || 0, recharge: true }));
+}
+/* total par outil : le mois en cours et le mois d'avant (pour savoir où on en est) */
+function bqRechargesMois() {
+  const A = (D.boutiques || {}).abos, L = (A && A.recharges_outils) || {};
+  const ym = bqAujourdhui().slice(0, 7), d = new Date(ym + "-15T12:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() - 1);
+  const ymp = d.toISOString().slice(0, 7), S = {};
+  const outil = nom => S[nom] ||= { nom, m: 0, p: 0, nm: 0, np: 0 };
+  for (const nom of (A && A.outils_recharges) || []) outil(nom);      // chaque outil suivi, même à 0
+  for (const iso of Object.keys(L).sort()) {
+    const k = iso.slice(0, 7) === ym ? "m" : iso.slice(0, 7) === ymp ? "p" : null;
+    if (!k) continue;
+    for (const x of L[iso] || []) { const s = outil(x.nom); s[k] += +x.montant || 0; s["n" + k]++; }
+  }
+  const liste = Object.values(S).sort((a, b) => (b.m + b.p) - (a.m + a.p));
+  return { ok: !!A, ym, ymp, liste, noms: liste.map(x => x.nom).join(", "),
+           libM: MOIS[+ym.slice(5, 7) - 1], libP: MOIS[+ymp.slice(5, 7) - 1],
+           totM: liste.reduce((s, x) => s + x.m, 0), totP: liste.reduce((s, x) => s + x.p, 0) };
 }
 function bqAujourdhui() { const t = toutesLesDates(); return t[t.length - 1] || new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }); }
 /* cle : "auj" | "7" | "mois" | "moisp" (mois dernier) */
@@ -2350,10 +2395,20 @@ function grInterieur(id) {
   const st = grPer(id), auj = bqAujourdhui();
   const libDate = G.mode === "heures" ? (G.jourH === auj ? "Aujourd'hui" : G.jourH === plusJours(auj, -1) ? "Hier" : grJour(G.jourH)) + " · heure par heure"
     : maj1(G.perLib);
+  // 01/12 (retour propriétaire : « quand je clique par heure, je veux pouvoir choisir hier ») : en heure par heure,
+  // Aujourd'hui / Hier et le jour d'avant / d'après en UN clic ; sur plusieurs jours, « ⏱ Par heure » direct
+  const hier = plusJours(auj, -1);
+  let navH = "", navApres = "";
+  if (G.mode === "heures") {
+    const ch = (d, l) => `<button class="gc-j${G.jourH === d ? " actif" : ""}" data-gcj="${id}|${d}">${l}</button>`;
+    const ap = plusJours(G.jourH, 1);
+    navH = ch(auj, "Aujourd'hui") + ch(hier, "Hier") + `<button class="gc-fl" data-gcj="${id}|${plusJours(G.jourH, -1)}" title="Le jour d'avant" aria-label="Le jour d'avant">‹</button>`;
+    navApres = `<button class="gc-fl" data-gcj="${id}|${ap}" ${ap > auj ? "disabled" : ""} title="Le jour d'après" aria-label="Le jour d'après">›</button>`;
+  } else if (G.canH) navH = `<button class="gc-j" data-gch="${id}|${auj}" title="Aujourd'hui heure par heure (puis Hier, ‹ ›)">⏱ Par heure</button>`;
   const tete = `<div class="gc-tete">
       <div class="gc-pre" role="group" aria-label="Raccourcis">${G.raccourcis.map(r => `<button data-gcp="${id}|${r.k}" class="${pareil(r.m) ? "actif" : ""}">${echap(r.nom)}</button>`).join("")}</div>
-      <div class="gc-dates">${G.drill ? `<button class="gc-ret" data-gcr="${id}">← ${echap(G.perLib)}</button>` : ""}
-        <button class="gc-date" data-gcd="${id}" title="Choisir les dates du graphique">📅 ${echap(libDate)} <span>▾</span></button></div>
+      <div class="gc-dates">${G.drill ? `<button class="gc-ret" data-gcr="${id}">← ${echap(G.perLib)}</button>` : ""}${navH}
+        <button class="gc-date" data-gcd="${id}" title="Choisir les dates du graphique">📅 ${echap(libDate)} <span>▾</span></button>${navApres}</div>
     </div>
     <div class="gc-tu" style="--cols:${G.m.length <= 6 ? G.m.length : Math.ceil(G.m.length / 2)}" data-nb="${G.m.length}">${G.m.map(x => `<button data-gck="${id}|${x.k}" class="gc-t${sel.includes(x.k) ? " on" : ""}" style="--c:${coul(x.c)}" aria-pressed="${sel.includes(x.k)}">
       <span class="n"><i></i>${echap(x.nom)}</span><span class="v">${echap(x.tot)}</span>
@@ -2518,6 +2573,12 @@ function grBrancher() {
     if (z) { const id = z.dataset.gc, i = grIndex(z, e); if (i != null) { GRPIN[id] = GRPIN[id] === i ? null : i; grPose(z, i); } return; }
     const h = cible.closest("[data-gch]");
     if (h) { const [id, d] = h.dataset.gch.split("|"); if (GRSPEC[id]) { GRDRILL[id] = d; GRPIN[id] = null; grRefaire(id); } return; }
+    const j = cible.closest("[data-gcj]");
+    if (j) { const [id, d] = j.dataset.gcj.split("|"), auj = bqAujourdhui(); if (!GRSPEC[id] || !d || d > auj) return;
+      if (GRDRILL[id]) GRDRILL[id] = d;            // venu d'une période : « ← retour » y ramène toujours
+      else { GRP[id] = d === auj ? { per: 1, a: null, b: null } : d === plusJours(auj, -1) ? { per: "hier", a: null, b: null } : { per: "cal", a: d, b: d };
+        try { localStorage.setItem("grp_" + id, JSON.stringify(GRP[id])); } catch (er) {} }
+      GRPIN[id] = null; grRefaire(id); return; }
     const ret = cible.closest("[data-gcr]");
     if (ret) { const id = ret.dataset.gcr; GRDRILL[id] = null; GRPIN[id] = null; grRefaire(id); return; }
     const dt = cible.closest("[data-gcd]");
@@ -2539,13 +2600,18 @@ function grStyle() {
   if (document.getElementById("gr-style")) return;
   const st = document.createElement("style"); st.id = "gr-style";
   st.textContent = `
-  .gc{display:flex;flex-direction:column;gap:12px;min-width:0;--g:46px;container-type:inline-size}
+  .gc{display:flex;flex-direction:column;gap:12px;min-width:0;--g:56px;container-type:inline-size}
   .gc-tete{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
   .gc-dates{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
   .gc-date,.gc-ret{border:1px solid var(--bord);background:var(--carte2);color:var(--texte);border-radius:999px;padding:8px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
   .gc-date span{color:var(--doux);font-size:11px;margin-left:2px}
   .gc-date:hover,.gc-ret:hover{border-color:var(--accent)}
   .gc-ret{background:none;color:var(--accent);border-color:var(--accent)}
+  .gc-j,.gc-fl{border:1px solid var(--bord);background:var(--carte2);color:var(--texte);border-radius:999px;padding:8px 13px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .gc-fl{width:36px;padding:8px 0;font-size:17px;line-height:1}
+  .gc-j:hover,.gc-fl:hover:not(:disabled){border-color:var(--accent)}
+  .gc-j.actif{background:var(--accent);border-color:var(--accent);color:#fff}
+  .gc-fl:disabled{opacity:.35;cursor:default}
   .gc-h{margin-left:auto;border:1px solid var(--accent);background:none;color:var(--accent);border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
   .gc-n .src{background:none;border-style:dashed;color:var(--tres-doux)}
   .gc-pre{display:inline-flex;flex-wrap:wrap;gap:3px;padding:4px;border-radius:999px;background:var(--carte2);border:1px solid var(--bord);align-self:flex-start;max-width:100%}
@@ -2574,12 +2640,12 @@ function grStyle() {
   .gc-r span i{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
   .gc-r span b{color:var(--texte);font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;margin-left:2px}
   .gc-z{position:relative;touch-action:pan-y;cursor:crosshair}
-  .gc-bt{display:flex;flex-wrap:wrap;gap:12px;height:20px;align-items:center;margin-left:var(--g);font-size:11.5px;font-weight:700;color:var(--doux)}
+  .gc-bt{display:flex;flex-wrap:wrap;gap:12px;height:20px;align-items:center;margin-left:var(--g);font-size:12.5px;font-weight:750;color:color-mix(in srgb,var(--texte) 82%,transparent)}
   .gc-bt span{display:inline-flex;align-items:center;gap:5px}.gc-bt i{width:8px;height:8px;border-radius:50%}
   .gc-bt span.s{font-weight:600}.gc-bt span.s i{width:16px;height:0;border-radius:0;border-top:1.5px dashed color-mix(in srgb,var(--texte) 60%,transparent)}
   .gc-b{position:relative;margin-left:var(--g)}
   .gc-b svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
-  .gc-y{position:absolute;right:100%;margin-right:9px;transform:translateY(-50%);font-size:11px;color:var(--tres-doux);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1}
+  .gc-y{position:absolute;right:100%;margin-right:9px;transform:translateY(-50%);font-size:13px;font-weight:650;color:color-mix(in srgb,var(--texte) 78%,transparent);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1}
   .gc-ref{position:absolute;right:2px;transform:translateY(-120%);font-size:10.5px;font-weight:750;color:var(--doux);background:var(--carte2);padding:1px 7px;border-radius:7px;white-space:nowrap;z-index:1;pointer-events:none}
   .gc-ref.perte{color:var(--rouge);transform:translateY(-130%)}
   .gc-g{stroke:var(--texte);stroke-opacity:.08;stroke-width:1;vector-effect:non-scaling-stroke}
@@ -2592,7 +2658,7 @@ function grStyle() {
   .gc-cur{position:absolute;top:0;bottom:0;border-left:1.5px dashed color-mix(in srgb,var(--texte) 45%,transparent)}
   .gc-pt{position:absolute;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;box-shadow:0 0 0 3px var(--fond),0 2px 8px rgba(0,0,0,.2);z-index:2}
   .gc-iso{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%}
-  .gc-x{position:relative;height:24px;margin:8px 0 0 var(--g);font-size:11px;color:var(--tres-doux);font-variant-numeric:tabular-nums}
+  .gc-x{position:relative;height:28px;margin:8px 0 0 var(--g);font-size:13px;font-weight:650;color:color-mix(in srgb,var(--texte) 78%,transparent);font-variant-numeric:tabular-nums}
   .gc-x span{position:absolute;top:4px;transform:translateX(-50%);white-space:nowrap}
   .gc-x span.d{transform:translateX(-15%)}.gc-x span.f{transform:translateX(-85%)}
   .gc-x span.c{top:0;background:var(--texte);color:var(--fond);font-weight:750;padding:3px 9px;border-radius:999px;z-index:2}
@@ -2612,7 +2678,9 @@ function grStyle() {
     .gc-pre button{flex:0 0 auto}
   }
   @media (max-width:560px){
-    .gc{--g:40px}
+    .gc{--g:48px}
+    .gc-y,.gc-x{font-size:12px}
+    .gc-j{padding:7px 11px;font-size:12.5px}.gc-fl{width:34px}
     .gc-pan{padding:14px 12px 8px 8px;border-radius:20px}
     .gc-r span b{font-size:15px}
     .gc-pre button{padding:7px 12px;font-size:12.5px}
