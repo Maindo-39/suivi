@@ -715,7 +715,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v63";
+const VERSION = "v64";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -2019,12 +2019,14 @@ function perNouveau() { return { per: 1, a: null, b: null }; }
 function perDates(st) {
   const t = toutesLesDates(); if (!t.length) return [];
   if (st.per === "cal" && st.a) { const f = st.b || st.a; return t.filter(d => d >= st.a && d <= f); }
+  if (st.per === "hier") return t.slice(-2, -1);
   return t.slice(-(+st.per || 1));
 }
 const perJJMM = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7);
 function perLib(st) {
   if (st.per === "cal" && st.a) return st.b && st.b !== st.a ? "du " + perJJMM(st.a) + " au " + perJJMM(st.b) : "le " + perJJMM(st.a);
-  return { 1: "aujourd'hui", 3: "3 derniers jours", 7: "7 derniers jours" }[st.per] || "aujourd'hui";
+  if (st.per === "hier") return "hier";
+  return +st.per > 1 ? st.per + " derniers jours" : "aujourd'hui";
 }
 function perBarre(st) {
   perStyle();
@@ -2043,7 +2045,8 @@ function perBrancher(racine, st, refaire) {
 }
 /* Le calendrier en pop-up : 1er appui = le 1er jour (il s'allume), 2e appui = le dernier jour → appliqué ;
    « Seulement ce jour » pour un seul jour. Échap, ✕ ou un appui à côté = fermer sans rien changer. */
-function perPopup(st, refaire) {
+function perPopup(st, refaire, opts) {
+  opts = opts || {};   // 01/12 : { titre, choix: [[valeur, libellé]] (boutons rapides en haut), aide }
   perStyle();
   const t = toutesLesDates(); if (!t.length) return;
   const auj = t[t.length - 1], prem = t[0];
@@ -2067,8 +2070,10 @@ function perPopup(st, refaire) {
         + (P.att === iso ? " att" : "");
       cases += off ? `<div class="per-c off">${d}</div>` : `<button class="per-c${cl}" data-pj="${iso}">${d}</button>`;
     }
-    fond.innerHTML = `<div class="per-pop" role="dialog" aria-label="Choisir les dates">
-        <div class="per-tete"><b>Choisir les dates</b><button class="per-x" data-px aria-label="Fermer">✕</button></div>
+    fond.innerHTML = `<div class="per-pop" role="dialog" aria-label="${echap(opts.titre || "Choisir les dates")}">
+        <div class="per-tete"><b>${echap(opts.titre || "Choisir les dates")}</b><button class="per-x" data-px aria-label="Fermer">✕</button></div>
+        ${opts.choix ? `<div class="per-rapide">${opts.choix.map(([v, l]) => `<button data-prv="${v}" class="${String(st.per) === String(v) ? "actif" : ""}">${echap(l)}</button>`).join("")}</div>
+          ${opts.aide ? `<div class="per-indic" style="margin:0 0 8px">${echap(opts.aide)}</div>` : ""}<div class="per-ou">ou un jour / une période :</div>` : ""}
         <div class="per-mois"><button data-pm="-1" ${P.ym <= prem.slice(0, 7) ? "disabled" : ""} aria-label="Mois précédent">‹</button>
           <b>${MOIS[mo]} ${an}</b><button data-pm="1" ${P.ym >= auj.slice(0, 7) ? "disabled" : ""} aria-label="Mois suivant">›</button></div>
         <div class="per-grille">${cases}</div>
@@ -2076,6 +2081,8 @@ function perPopup(st, refaire) {
         ${P.att ? `<button class="per-ok" data-pseul>Seulement le ${perJJMM(P.att)}</button>` : ""}
       </div>`;
     fond.querySelector("[data-px]").onclick = fermer;
+    fond.querySelectorAll("[data-prv]").forEach(b => b.onclick = () => {
+      const v = b.dataset.prv; st.per = v === "hier" ? "hier" : +v; st.a = st.b = null; fermer(); refaire(); });
     fond.querySelectorAll("[data-pm]").forEach(b => b.onclick = () => {
       const d = new Date(P.ym + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + +b.dataset.pm); P.ym = d.toISOString().slice(0, 7); dessiner(); });
     fond.querySelectorAll("[data-pj]").forEach(b => b.onclick = () => {
@@ -2118,6 +2125,10 @@ function perStyle() {
   .per-c.sel{background:var(--accent);color:var(--sur-accent)}
   .per-c.att{background:none;color:var(--accent);border:2px dashed var(--accent);font-weight:800}
   .per-indic{font-size:12.5px;color:var(--doux);margin-top:10px;line-height:1.4}
+  .per-rapide{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+  .per-rapide button{border:1px solid var(--bord);background:var(--carte);color:var(--texte);border-radius:999px;padding:8px 14px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+  .per-rapide button.actif{background:var(--accent);border-color:var(--accent);color:var(--sur-accent)}
+  .per-ou{font-size:12px;color:var(--tres-doux);margin:2px 0 4px;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
   .per-ok{margin-top:10px;width:100%;border:0;background:var(--accent);color:var(--sur-accent);border-radius:12px;padding:10px;font:inherit;font-weight:700;cursor:pointer}`;
   document.head.appendChild(s);
 }
@@ -2147,11 +2158,8 @@ function grJours(dates, actif) {
   if (actif) { const k = j.findIndex(actif); j = k < 0 ? j.slice(-7) : j.slice(Math.min(k, Math.max(0, j.length - 2))); }
   return j;
 }
-function grLib(jours, dates) {
-  if (!jours.length) return "";
-  const p = jours.length === 1 ? ddmm(jours[0]) : "du " + ddmm(jours[0]) + " au " + ddmm(jours[jours.length - 1]);
-  return dates.length >= 7 ? "période choisie, " + p : p + " · les derniers jours, pour voir l'évolution";
-}
+// 01/12 (v4) : les dates se choisissent SUR le graphique (bouton 📅) — le titre de la section le dit simplement
+function grLib() { return "📅 les dates se choisissent sur le graphique"; }
 const grUsd = x => { const a = Math.abs(x), d = a < 100 && Math.round(a * 100) % 100 ? 2 : 0;
   return (x < 0 ? "−" : "") + "$" + a.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }); };
 const grPct = x => x.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %";
@@ -2203,19 +2211,112 @@ function grSegs(p) {
     out.push(`C${f(p[i].x + h)} ${f(p[i].y + t[i] * h)} ${f(p[i + 1].x - h)} ${f(p[i + 1].y - t[i + 1] * h)} ${f(p[i + 1].x)} ${f(p[i + 1].y)}`); }
   return out;
 }
-/* m = [{ k, nom, u (unité), c (couleur), sens (1 = mieux quand ça monte, -1 = mieux quand ça baisse, 0 = ni l'un
-   ni l'autre), cumul (true = se somme jour après jour : CA, pub, commandes…) }]
-   C(dates) → { k: valeur | null } sur n'importe quel groupe de jours (le jour seul, la période, 7 jours…)
-   o = { seuil (ROAS de rentabilité sur la période, si le coût fournisseur est connu), pasPerte (bénéfice incomplet) } */
-function grGrand(id, jours, m, C, raccourcis, defaut, o) {
+/* ═══ 01/12 (v4, retours du propriétaire : « mon ami a l'évolution de son ROAS, de son CPM… PAR HEURE » ; « je veux
+   des dates à côté, je clique, un pop-up : aujourd'hui, hier, 3 jours, 7 jours, la date » ; « pourquoi un trou dans le
+   CPC ? il faut que les lignes soient continues ») :
+   - chaque graphique a SES dates : le bouton 📅 à côté des raccourcis ouvre le pop-up (Aujourd'hui, Hier, 3 / 7 / 30
+     jours, ou un jour / une période au calendrier). Retenu sur l'appareil ;
+   - UN jour = HEURE PAR HEURE quand la boutique l'a (Amysiaa : pub Meta lue à l'heure + ventes de la caisse), en CUMUL
+     depuis minuit (heure de Chicago) : à 23 h, la courbe arrive aux chiffres de la journée ;
+     sur plusieurs jours, un clic sur la courbe fixe un jour, puis « ⏱ heure par heure » l'ouvre ;
+   - plus de trous : un jour où un chiffre ne se calcule pas (CPC sans clic, CPA sans vente) est sauté et la ligne relie
+     les jours voisins ; la valeur de ce jour s'écrit « — ».
+   spec = { actif(jour) → le jour a quelque chose, m (les chiffres), C(dates) → { k: valeur }, raccourcis, defaut,
+            o (ou o(jours)) = { seuil, seuilQ, pasPerte },
+            h = null | { bid, lib, sans: [chiffres absents à l'heure], C(jour, lignes Meta) → (heures) → { k: valeur }, o(jour) } } */
+const GRSPEC = {}, GRP = {}, GRDRILL = {}, GRPIN = {}, GRH = {};
+const GR_CHOIX_H = [[1, "Aujourd'hui"], ["hier", "Hier"], [3, "3 jours"], [7, "7 jours"], [30, "30 jours"]];
+const GR_CHOIX = [[3, "3 jours"], [7, "7 jours"], [14, "14 jours"], [30, "30 jours"]];
+const GR_HFMT = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", hourCycle: "h23" });
+const grHeureDe = s => +GR_HFMT.format(new Date(s * 1000)) % 24;      // heure de Chicago d'un horodatage (secondes)
+const grHeureMaintenant = () => +GR_HFMT.format(new Date()) % 24;
+function grPer(id) {
+  if (!GRP[id]) { let v = null; try { v = JSON.parse(localStorage.getItem("grp_" + id) || "null"); } catch (e) {}
+    GRP[id] = v && (v.per === "cal" ? v.a : v.per) ? v : { per: 30, a: null, b: null }; }
+  return GRP[id];
+}
+function grGrand(id, spec) {
   grStyle(); grBrancher();
-  o = o || {};
-  const n = jours.length, auj = bqAujourdhui(), encours = n > 0 && jours[n - 1] === auj;
+  GRSPEC[id] = spec;
+  grSel(id, spec.defaut);
+  grCalcul(id);
+  setTimeout(() => grPoseId(id), 0);
+  return `<div class="gc" id="gc-${id}">${grInterieur(id)}</div>`;
+}
+function grPoseId(id) { const z = document.querySelector(`.gc-z[data-gc="${id}"]`); if (z) grPose(z, GRPIN[id] == null ? null : GRPIN[id]); }
+function grRefaire(id) {
+  const w = document.getElementById("gc-" + id); if (!w || !GRSPEC[id]) return;
+  grCalcul(id);
+  const sx = (w.querySelector(".gc-tu") || {}).scrollLeft || 0;
+  w.innerHTML = grInterieur(id);
+  const tu = w.querySelector(".gc-tu"); if (tu) tu.scrollLeft = sx;
+  grPoseId(id);
+}
+/* les lignes Meta heure par heure d'un jour : [[heure, dépense, impressions, clics]] — lues une fois, puis gardées
+   (5 min pour aujourd'hui et hier). GR_HEURES_CHARGER(bid, jour) est fourni par chaque app (robot, ou banc). */
+function grHeuresData(bid, d) {
+  const k = bid + "|" + d, c = GRH[k], auj = bqAujourdhui();
+  const frais = c && c.etat === "ok" && (d < plusJours(auj, -1) || Date.now() - c.t < 5 * 60 * 1000);
+  if (c && (c.etat === "charge" || frais || (c.etat === "err" && Date.now() - c.t < 60000))) return c;
+  if (typeof GR_HEURES_CHARGER !== "function") return (GRH[k] = { etat: "err", msg: "pas branché dans cette app", t: Date.now() });
+  const garde = c && c.etat === "ok" ? c : null;          // on montre les heures déjà lues pendant la relecture
+  GRH[k] = garde ? { ...garde, t: Date.now() } : { etat: "charge", t: Date.now() };
+  Promise.resolve().then(() => GR_HEURES_CHARGER(bid, d))
+    .then(h => { GRH[k] = { etat: "ok", h: Array.isArray(h) ? h : [], t: Date.now() }; },
+          e => { GRH[k] = garde ? { ...garde, t: Date.now() } : { etat: "err", msg: (e && e.message) || String(e), t: Date.now() }; })
+    .then(() => { for (const id in GRSPEC) if (GRSPEC[id].h && GRSPEC[id].h.bid === bid) grRefaire(id); });
+  return GRH[k];
+}
+// les commandes payées à la caisse d'un jour, avec leur heure (Chicago) : [{ h, m, x }]
+function grCmdHeures(bid, d) {
+  const C = ((typeof D !== "undefined" && D && D.caisse) || {})[bid]; if (!C || !Array.isArray(C.p)) return [];
+  return csPaiements(C).P.filter(x => x.st === "ordered" && x.jour === d).map(x => ({ h: grHeureDe(x.paye || x.cree), m: x.m, x }));
+}
+// banc d'essai seulement : des heures FACTICES tirées de la pub du jour (rien de réel, rien sur le réseau)
+function grHeuresFactices(bid, d) {
+  const j = ((((D || {}).boutiques || {}).jours || {})[bid] || {})[d] || {}, sp = (j.meta || 0) + (j.pin || 0);
+  const prof = [2, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 6, 7, 6, 6, 6, 6, 7, 8, 8, 7, 6, 5, 3], tot = prof.reduce((a, b) => a + b, 0);
+  const fin = d === bqAujourdhui() ? grHeureMaintenant() : 23;
+  return prof.slice(0, fin + 1).map((p, h) => { const s = Math.round(sp * p / tot * 100) / 100; return [h, s, Math.round(s * 7), Math.round(s * 0.35)]; });
+}
+function grCalcul(id) {
+  const S = GRSPEC[id], st = grPer(id), auj = bqAujourdhui();
+  const dates = perDates(st);
+  const jourH = GRDRILL[id] || (dates.length === 1 ? dates[0] : null);
+  const base = { id, raccourcis: S.raccourcis, perLib: perLib(st), canH: !!S.h, drill: !!GRDRILL[id] };
+  if (jourH && S.h) {
+    const R = grHeuresData(S.h.bid, jourH), sans = S.h.sans || [];
+    const m = S.m.filter(x => !sans.includes(x.k)).map(x => ({ ...x }));
+    if (R.etat !== "ok") {
+      for (const x of m) { x.tot = R.etat === "charge" ? "…" : "—"; x.moy = ""; x.tr = null; x.v = []; }
+      GRD[id] = { ...base, mode: "heures", jourH, etat: R.etat, msg: R.msg, jours: [], m, o: {} };
+      return;
+    }
+    const fin = jourH === auj ? grHeureMaintenant() : 23;
+    const heures = Array.from({ length: fin + 1 }, (_, i) => i);
+    const Ch = S.h.C(jourH, R.h);
+    const V = heures.map(i => Ch(heures.slice(0, i + 1)) || {}), T = V[V.length - 1] || {};
+    for (const x of m) {
+      const f = GR_UNITES[x.u].f;
+      x.v = V.map(r => r[x.k] == null || !isFinite(r[x.k]) ? null : r[x.k]);
+      x.tot = T[x.k] == null || !isFinite(T[x.k]) ? "—" : f(T[x.k]);
+      x.moy = jourH === auj ? "jusqu'à " + fin + " h" : "sur la journée"; x.tr = null;
+    }
+    GRD[id] = { ...base, mode: "heures", jourH, etat: "ok", jours: heures, m, encours: jourH === auj,
+      o: S.h.o ? S.h.o(jourH) || {} : {}, note: S.h.lib || "",
+      lab: i => i + " h", labLong: i => `${i} h – ${i + 1} h · cumul depuis minuit` };
+    return;
+  }
+  // jours : la période choisie, à partir du 1er jour qui a quelque chose
+  let jours = dates.slice();
+  if (S.actif && jours.length > 2) { const k = jours.findIndex(S.actif); if (k > 0) jours = jours.slice(Math.min(k, jours.length - 2)); }
+  const n = jours.length, encours = n > 0 && jours[n - 1] === auj;
+  const m = S.m.map(x => ({ ...x })), C = S.C;
   const J1 = jours.map(d => C([d]) || {});
   for (const x of m) x.v = J1.map(r => r[x.k] == null || !isFinite(r[x.k]) ? null : r[x.k]);
   // les jours FINIS (aujourd'hui, pas fini, ne compte ni dans les moyennes, ni dans les tendances, ni dans les records)
   const F = encours ? jours.slice(0, -1) : jours.slice();
-  const T = C(jours) || {}, TF = F.length ? C(F) || {} : {};
+  const T = n ? C(jours) || {} : {}, TF = F.length ? C(F) || {} : {};
   let cmp = null;
   if (F.length >= 14) cmp = { a: F.slice(-7), b: F.slice(-14, -7), lib: "flèches : les 7 derniers jours finis comparés aux 7 d'avant" };
   else if (F.length >= 4) { const h = Math.floor(F.length / 2);
@@ -2224,7 +2325,7 @@ function grGrand(id, jours, m, C, raccourcis, defaut, o) {
   for (const x of m) {
     const f = GR_UNITES[x.u].f, v = T[x.k];
     x.tot = v == null || !isFinite(v) ? "—" : f(v);
-    x.moy = x.cumul && F.length && TF[x.k] != null ? f(TF[x.k] / F.length) + " / jour" : x.cumul ? "" : "sur la période";
+    x.moy = n === 1 ? (encours ? "aujourd'hui" : "ce jour-là") : x.cumul && F.length && TF[x.k] != null ? f(TF[x.k] / F.length) + " / jour" : x.cumul ? "" : "sur la période";
     x.tr = null;
     const a = A[x.k], b = B[x.k];
     if (cmp && a != null && b != null && isFinite(a) && isFinite(b)) {
@@ -2236,22 +2337,32 @@ function grGrand(id, jours, m, C, raccourcis, defaut, o) {
       x.tr = { fl: rel > 0 ? "↗" : rel < 0 ? "↘" : "→", txt, cl: bon > 0 ? "bon" : bon < 0 ? "mal" : "" };
     }
   }
-  GRD[id] = { jours, m, raccourcis, o, encours, nF: F.length, cmpLib: cmp ? cmp.lib : "" };
-  grSel(id, defaut);
-  setTimeout(() => { const z = document.querySelector(`.gc-z[data-gc="${id}"]`); if (z) grPose(z, null); }, 0);
-  return `<div class="gc" id="gc-${id}">${grInterieur(id)}</div>`;
+  GRD[id] = { ...base, mode: "jours", etat: "ok", jours, m, encours, unJour: n === 1, cmpLib: cmp ? cmp.lib : "",
+    o: typeof S.o === "function" ? S.o(jours) || {} : S.o || {},
+    lab: i => encours && i === n - 1 ? "auj." : ddmm(jours[i]),
+    labLong: i => encours && i === n - 1 ? "Aujourd'hui · en cours" : grJour(jours[i]) };
 }
 function grInterieur(id) {
   const G = GRD[id], sel = GRS[id].filter(k => G.m.some(x => x.k === k)), n = G.jours.length;
-  const pareil = l => l.length === sel.length && l.every(k => sel.includes(k));
+  const pareil = l => { const L = l.filter(k => G.m.some(x => x.k === k)); return L.length === sel.length && L.every(k => sel.includes(k)); };
   const sombre = document.documentElement.getAttribute("data-theme") === "sombre" ? 1 : 0;
   const coul = c => (GR_COUL[c] || GR_COUL.bleu)[sombre];
-  const tuiles = `<div class="gc-pre" role="group" aria-label="Raccourcis">${G.raccourcis.map(r => `<button data-gcp="${id}|${r.k}" class="${pareil(r.m) ? "actif" : ""}">${echap(r.nom)}</button>`).join("")}</div>
+  const st = grPer(id), auj = bqAujourdhui();
+  const libDate = G.mode === "heures" ? (G.jourH === auj ? "Aujourd'hui" : G.jourH === plusJours(auj, -1) ? "Hier" : grJour(G.jourH)) + " · heure par heure"
+    : maj1(G.perLib);
+  const tete = `<div class="gc-tete">
+      <div class="gc-pre" role="group" aria-label="Raccourcis">${G.raccourcis.map(r => `<button data-gcp="${id}|${r.k}" class="${pareil(r.m) ? "actif" : ""}">${echap(r.nom)}</button>`).join("")}</div>
+      <div class="gc-dates">${G.drill ? `<button class="gc-ret" data-gcr="${id}">← ${echap(G.perLib)}</button>` : ""}
+        <button class="gc-date" data-gcd="${id}" title="Choisir les dates du graphique">📅 ${echap(libDate)} <span>▾</span></button></div>
+    </div>
     <div class="gc-tu" style="--cols:${G.m.length <= 6 ? G.m.length : Math.ceil(G.m.length / 2)}" data-nb="${G.m.length}">${G.m.map(x => `<button data-gck="${id}|${x.k}" class="gc-t${sel.includes(x.k) ? " on" : ""}" style="--c:${coul(x.c)}" aria-pressed="${sel.includes(x.k)}">
       <span class="n"><i></i>${echap(x.nom)}</span><span class="v">${echap(x.tot)}</span>
       <span class="s">${x.moy ? `<span>${echap(x.moy)}</span>` : ""}${x.tr ? `<span class="tr ${x.tr.cl}">${x.tr.fl} ${echap(x.tr.txt)}</span>` : ""}</span></button>`).join("")}</div>
-    ${G.cmpLib ? `<div class="gc-leg">Clique une tuile pour l'ajouter ou l'enlever de la courbe · ${echap(G.cmpLib)}</div>` : `<div class="gc-leg">Clique une tuile pour l'ajouter ou l'enlever de la courbe</div>`}`;
-  if (!sel.length || !n) return tuiles + `<div class="gc-vide">${!n ? "Pas encore de jours à montrer." : "Allume au moins un chiffre : clique une tuile ci-dessus."}</div>`;
+    <div class="gc-leg">Clique une tuile pour l'ajouter ou l'enlever de la courbe${G.mode === "heures" ? " · cumul depuis minuit, heure de Chicago"
+      : (G.cmpLib ? " · " + echap(G.cmpLib) : "") + (G.canH && n > 1 ? " · clique la courbe sur un jour, puis « ⏱ heure par heure »" : "")}</div>`;
+  if (G.mode === "heures" && G.etat !== "ok") return tete + `<div class="gc-vide">${G.etat === "charge" ? "Lecture des heures chez Meta…" : "Heures indisponibles : " + echap(G.msg || "erreur") + "."}</div>`;
+  if (!sel.length || !n) return tete + `<div class="gc-vide">${!n ? "Pas de jours à montrer sur ces dates." : "Allume au moins un chiffre : clique une tuile ci-dessus."}</div>`;
+  if (G.unJour) return tete + `<div class="gc-vide">Un seul jour : ses chiffres sont dans les tuiles ci-dessus. La vue heure par heure n'existe que pour Amysiaa pour l'instant ; choisis au moins 2 jours pour voir une courbe.</div>`;
   const choisis = G.m.filter(x => sel.includes(x.k));
   const unites = GR_ORDRE.filter(u => choisis.some(x => x.u === u));
   const petit = window.innerWidth < 560, multi = unites.length > 1;
@@ -2259,7 +2370,7 @@ function grInterieur(id) {
   const aSeuil = !!G.o.seuil && choisis.some(x => x.k === "roas");
   const hT = multi || aSeuil ? 20 : 0, ecart = 14, W = 1000;
   const X = i => n > 1 ? i / (n - 1) * W : W / 2;
-  const hov = [], bandes = [], iso = [];
+  const hov = [], iso = [];
   let haut = 0;
   const lead = coul(choisis[0].c);
   const html = unites.map((u, bi) => {
@@ -2269,21 +2380,20 @@ function grInterieur(id) {
     const e = grEchelle(Math.min(0, ...vals), Math.max(0, ...vals, seuil ? seuil * 1.15 : 0), multi ? 3 : 4);
     const Y = v => 6 + (1 - (v - e.lo) / (e.hi - e.lo)) * (hB - 12), Y0 = Y(0);
     const top = haut + hT;
-    bandes.push({ top, h: hB });
     const cid = `gcc-${id}-${bi}`, gid = `gcg-${id}-${bi}`;
     let traits = "", aire = "";
     ss.forEach((x, si) => {
-      const c = coul(x.c), runs = []; let cur = [];
-      x.v.forEach((v, i) => { if (v == null) { if (cur.length) runs.push(cur); cur = []; } else cur.push({ i, x: X(i), y: Y(v) }); });
-      if (cur.length) runs.push(cur);
+      const c = coul(x.c);
+      // PAS DE TROU : les points qui se calculent, reliés entre eux (un jour « — » est sauté)
+      const r = []; x.v.forEach((v, i) => { if (v != null) r.push({ i, x: X(i), y: Y(v) }); });
       let plein = "", tiret = "", a = "";
-      for (const r of runs) {
-        if (r.length === 1) { iso.push({ top, y: r[0].y, x: r[0].x / W * 100, c }); continue; }
+      if (r.length === 1) iso.push({ top, y: r[0].y, x: r[0].x / W * 100, c });
+      else if (r.length > 1) {
         const s = grSegs(r), p0 = `${r[0].x.toFixed(1)} ${r[0].y.toFixed(1)}`;
         const coupe = G.encours && r[r.length - 1].i === n - 1 ? r.length - 2 : r.length - 1;
         if (coupe > 0) plein += "M" + p0 + s.slice(0, coupe).join("");
         if (coupe < s.length) tiret += `M${r[coupe].x.toFixed(1)} ${r[coupe].y.toFixed(1)}` + s.slice(coupe).join("");
-        if (si === 0) a += `M${r[0].x.toFixed(1)} ${Y0.toFixed(1)}L${p0}${s.join("")}L${r[r.length - 1].x.toFixed(1)} ${Y0.toFixed(1)}Z`;
+        if (si === 0) a = `M${r[0].x.toFixed(1)} ${Y0.toFixed(1)}L${p0}${s.join("")}L${r[r.length - 1].x.toFixed(1)} ${Y0.toFixed(1)}Z`;
       }
       if (si === 0 && a) aire = `<path d="${a}" fill="url(#${gid})" clip-path="url(#${cid})"/>`;
       traits += `<path d="${plein}" class="gc-l fond" style="stroke:${c}"/><path d="${tiret}" class="gc-l fond ec" style="stroke:${c}"/>
@@ -2306,41 +2416,57 @@ function grInterieur(id) {
         ${perte}${grille}${ligS}${aire}${traits}</svg></div>`;
   }).join("");
   G.hov = hov; G.W = W; G.X = X;
-  // les dates de l'axe horizontal (5 à 7 repères, le dernier jour toujours écrit)
-  // repères à intervalle RÉGULIER en partant du dernier jour (toujours écrit)
-  const nbT = Math.min(n, petit ? 4 : 7), pasT = Math.max(1, Math.ceil((n - 1) / Math.max(1, nbT - 1))), ticks = [];
-  for (let i = n - 1; i >= 0; i -= pasT) ticks.unshift(i);
-  if (ticks[0] > 0 && ticks[0] >= pasT * 0.6) ticks.unshift(0);
-  const axe = ticks.map(i => `<span class="${i === 0 && n > 1 ? "d" : i === n - 1 && n > 1 ? "f" : ""}" style="left:${(X(i) / W * 100).toFixed(2)}%">${G.encours && i === n - 1 ? "auj." : ddmm(G.jours[i])}</span>`).join("");
-  // ce que dit la courbe (calculé sur les jours FINIS du graphique)
+  // l'axe horizontal : heures rondes (0 h, 4 h, 8 h…) ou dates à intervalle régulier, la dernière toujours écrite
+  let ticks = [];
+  if (G.mode === "heures") { const p = petit ? 6 : 3; for (let i = 0; i < n; i += p) ticks.push(i); if (n - 1 - ticks[ticks.length - 1] >= p * 0.6) ticks.push(n - 1); }
+  else { const nbT = Math.min(n, petit ? 4 : 7), pasT = Math.max(1, Math.ceil((n - 1) / Math.max(1, nbT - 1)));
+    for (let i = n - 1; i >= 0; i -= pasT) ticks.unshift(i);
+    if (ticks[0] > 0 && ticks[0] >= pasT * 0.6) ticks.unshift(0); }
+  const axe = ticks.map(i => `<span class="${i === 0 && n > 1 ? "d" : i === n - 1 && n > 1 ? "f" : ""}" style="left:${(X(i) / W * 100).toFixed(2)}%">${echap(G.lab(i))}</span>`).join("");
+  // ce que dit la courbe
   const notes = [];
-  const iF = G.jours.map((d, i) => i).filter(i => !(G.encours && i === n - 1));
-  const L0 = choisis[0], vF = iF.filter(i => L0.v[i] != null);
-  if (vF.length >= 2) {
-    const f = GR_UNITES[L0.u].f, sens = L0.sens || 0;
-    let iMax = vF[0], iMin = vF[0]; for (const i of vF) { if (L0.v[i] > L0.v[iMax]) iMax = i; if (L0.v[i] < L0.v[iMin]) iMin = i; }
-    const [iB, iP] = sens < 0 ? [iMin, iMax] : [iMax, iMin];
-    notes.push(`<span>${sens ? "Meilleur jour" : "Le plus haut"} (${echap(L0.nom)}) : <b>${echap(grJour(G.jours[iB]))} · ${echap(f(L0.v[iB]))}</b></span>`);
-    notes.push(`<span>${sens ? "Pire jour" : "Le plus bas"} : <b>${echap(grJour(G.jours[iP]))} · ${echap(f(L0.v[iP]))}</b></span>`);
+  if (G.mode === "heures") {
+    const L0 = choisis[0];
+    if (L0.cumul) {   // l'heure qui a le plus pesé (l'écart d'une heure à l'autre)
+      let iB = -1, vB = 0;
+      L0.v.forEach((v, i) => { const inc = v == null ? null : v - (i ? L0.v[i - 1] || 0 : 0); if (inc != null && inc > vB) { vB = inc; iB = i; } });
+      if (iB >= 0) notes.push(`<span>Heure la plus forte (${echap(L0.nom)}) : <b>${iB} h – ${iB + 1} h · ${echap(GR_UNITES[L0.u].f(vB))}</b></span>`);
+    }
+    const Cm = G.m.find(x => x.k === "cmd");
+    if (Cm) { const hs = []; Cm.v.forEach((v, i) => { if (v != null && v > (i ? Cm.v[i - 1] || 0 : 0)) hs.push(i + " h"); });
+      notes.push(hs.length ? `<span class="bon">Ventes à : <b>${hs.join(", ")}</b></span>` : `<span>Aucune vente${G.encours ? " pour l'instant" : " ce jour-là"}</span>`); }
+    if (G.note) notes.push(`<span class="src">${echap(G.note)}</span>`);
+  } else {
+    const iF = G.jours.map((d, i) => i).filter(i => !(G.encours && i === n - 1));
+    const L0 = choisis[0], vF = iF.filter(i => L0.v[i] != null);
+    if (vF.length >= 2) {
+      const f = GR_UNITES[L0.u].f, sens = L0.sens || 0;
+      let iMax = vF[0], iMin = vF[0]; for (const i of vF) { if (L0.v[i] > L0.v[iMax]) iMax = i; if (L0.v[i] < L0.v[iMin]) iMin = i; }
+      const [iB, iP] = sens < 0 ? [iMin, iMax] : [iMax, iMin];
+      notes.push(`<span>${sens ? "Meilleur jour" : "Le plus haut"} (${echap(L0.nom)}) : <b>${echap(grJour(G.jours[iB]))} · ${echap(f(L0.v[iB]))}</b></span>`);
+      notes.push(`<span>${sens ? "Pire jour" : "Le plus bas"} : <b>${echap(grJour(G.jours[iP]))} · ${echap(f(L0.v[iP]))}</b></span>`);
+    }
+    const Mg = choisis.find(x => x.k === "marge" || x.k === "benef");
+    if (Mg && !G.o.pasPerte) { const j = iF.filter(i => Mg.v[i] != null), k = j.filter(i => Mg.v[i] < 0).length;
+      if (j.length) notes.push(k ? `<span class="mal">En perte : <b>${k} jour${k > 1 ? "s" : ""} sur ${j.length}</b></span>` : `<span class="bon">Aucun jour en perte sur ${j.length}</span>`); }
+    const Ro = choisis.find(x => x.k === "roas");
+    if (Ro && G.o.seuil) { const j = iF.filter(i => Ro.v[i] != null), k = j.filter(i => Ro.v[i] >= G.o.seuil).length;
+      if (j.length) notes.push(`<span>ROAS au-dessus du seuil (${echap(grX(G.o.seuil))}${G.o.seuilQ ? " ?" : ""}) : <b>${k} jour${k > 1 ? "s" : ""} sur ${j.length}</b></span>`); }
+    const trous = choisis.filter(x => x.v.some((v, i) => v == null && i < n - 1 && x.v.slice(0, i).some(y => y != null)));
+    if (trous.length) notes.push(`<span class="src">« — » = pas calculable ce jour-là (ex. CPC sans aucun clic, CPA sans vente) : la ligne relie les jours voisins</span>`);
   }
-  const Mg = choisis.find(x => x.k === "marge" || x.k === "benef");
-  if (Mg && !G.o.pasPerte) { const j = iF.filter(i => Mg.v[i] != null), k = j.filter(i => Mg.v[i] < 0).length;
-    if (j.length) notes.push(k ? `<span class="mal">En perte : <b>${k} jour${k > 1 ? "s" : ""} sur ${j.length}</b></span>` : `<span class="bon">Aucun jour en perte sur ${j.length}</span>`); }
-  const Ro = choisis.find(x => x.k === "roas");
-  if (Ro && G.o.seuil) { const j = iF.filter(i => Ro.v[i] != null), k = j.filter(i => Ro.v[i] >= G.o.seuil).length;
-    if (j.length) notes.push(`<span>ROAS au-dessus du seuil (${echap(grX(G.o.seuil))}${G.o.seuilQ ? " ?" : ""}) : <b>${k} jour${k > 1 ? "s" : ""} sur ${j.length}</b></span>`); }
-  return tuiles + `<div class="gc-pan" style="--lead:${lead}">
+  return tete + `<div class="gc-pan" style="--lead:${lead}">
       <div class="gc-r"></div>
       <div class="gc-z" data-gc="${id}">${html}
         <div class="gc-o"><i class="gc-cur"></i>${iso.map(p => `<i class="gc-iso" style="left:${p.x.toFixed(2)}%;top:${(p.top + p.y).toFixed(1)}px;background:${p.c}"></i>`).join("")}${hov.map(h => `<i class="gc-pt" data-k="${h.k}" style="background:${h.c}"></i>`).join("")}</div></div>
       <div class="gc-x">${axe}<span class="c"></span></div>
     </div>${notes.length ? `<div class="gc-n">${notes.join("")}</div>` : ""}`;
 }
-/* pose le point sur le jour i (null = le dernier jour) : trait, points, valeurs écrites, courbe éclaircie après */
+/* pose le point sur le jour / l'heure i (null = le dernier) : trait, points, valeurs écrites, courbe éclaircie après */
 function grPose(z, i) {
   const G = GRD[z.dataset.gc]; if (!G || !G.hov) return;
   const n = G.jours.length; if (!n) return;
-  if (i == null) i = n - 1;
+  if (i == null || i > n - 1) i = n - 1;
   const xp = G.X(i) / G.W * 100;
   z.querySelector(".gc-cur").style.left = xp + "%";
   z.querySelectorAll(".gc-clip").forEach(r => r.setAttribute("width", (i >= n - 1 ? G.W + 20 : G.X(i) + 10).toFixed(1)));
@@ -2351,42 +2477,62 @@ function grPose(z, i) {
   if (r) {
     r.textContent = "";
     const t = document.createElement("small");
-    t.textContent = G.encours && i === n - 1 ? "Aujourd'hui · en cours" : grJour(G.jours[i]);
+    t.textContent = G.labLong(i) + (GRPIN[G.id] === i ? " · fixé" : "");
     r.appendChild(t);
     for (const h of G.hov) { const l = document.createElement("span"), ci = document.createElement("i"), b = document.createElement("b");
       ci.style.background = h.c; l.append(ci, document.createTextNode(h.nom + " ")); b.textContent = h.v[i] == null ? "—" : h.f(h.v[i]); l.appendChild(b); r.appendChild(l); }
+    if (G.mode === "jours" && G.canH) {   // ouvrir CE jour heure par heure
+      const bt = document.createElement("button"); bt.className = "gc-h"; bt.dataset.gch = G.id + "|" + G.jours[i];
+      bt.textContent = "⏱ heure par heure"; r.appendChild(bt);
+    }
   }
-  // les dates de l'axe trop proches de la pastille du jour pointé s'effacent (pas de chevauchement)
+  // les repères de l'axe trop proches de la pastille du point s'effacent (pas de chevauchement)
   if (pan) { const w = (pan.querySelector(".gc-x") || {}).clientWidth || 300, marge = 4600 / w;
     pan.querySelectorAll(".gc-x span:not(.c)").forEach(sp => { sp.style.visibility = Math.abs(parseFloat(sp.style.left) - xp) < marge ? "hidden" : ""; }); }
-  if (c) { c.textContent = G.encours && i === n - 1 ? "auj." : ddmm(G.jours[i]); c.style.left = xp + "%";
+  if (c) { c.textContent = G.lab(i); c.style.left = xp + "%";
     c.style.transform = xp < 6 ? "translateX(-15%)" : xp > 94 ? "translateX(-85%)" : "translateX(-50%)"; }
+}
+function grIndex(z, e) {
+  const G = GRD[z.dataset.gc]; if (!G) return null;
+  const o = z.querySelector(".gc-o"), r = o.getBoundingClientRect(), n = G.jours.length; if (!n || !r.width) return null;
+  return n > 1 ? Math.max(0, Math.min(n - 1, Math.round((e.clientX - r.left) / r.width * (n - 1)))) : 0;
 }
 function grBrancher() {
   if (window.__grOk) return; window.__grOk = true;
   let actif = null;
   const bouge = e => {
+    // les valeurs écrites au-dessus (et leur bouton « heure par heure ») gardent le jour pointé
+    if (e.target && e.target.closest && e.target.closest(".gc-r")) return;
     const z = e.target && e.target.closest ? e.target.closest(".gc-z") : null;
-    if (actif && actif !== z && actif.isConnected) grPose(actif, null);
+    if (actif && actif !== z && actif.isConnected) { const id = actif.dataset.gc; grPose(actif, GRPIN[id] == null ? null : GRPIN[id]); }
     actif = z;
     if (!z) return;
-    const G = GRD[z.dataset.gc]; if (!G) return;
-    const o = z.querySelector(".gc-o"), r = o.getBoundingClientRect(), n = G.jours.length; if (!n || !r.width) return;
-    grPose(z, n > 1 ? Math.max(0, Math.min(n - 1, Math.round((e.clientX - r.left) / r.width * (n - 1)))) : 0);
+    const i = grIndex(z, e); if (i != null) grPose(z, i);
   };
   document.addEventListener("pointermove", bouge, { passive: true });
   document.addEventListener("pointerdown", bouge, { passive: true });
   document.addEventListener("click", e => {
-    const b = e.target && e.target.closest ? e.target.closest("[data-gck],[data-gcp]") : null; if (!b) return;
+    const cible = e.target && e.target.closest ? e.target : null; if (!cible) return;
+    // un clic sur la courbe FIXE le jour (il reste affiché quand la souris s'en va)
+    const z = cible.closest(".gc-z");
+    if (z) { const id = z.dataset.gc, i = grIndex(z, e); if (i != null) { GRPIN[id] = GRPIN[id] === i ? null : i; grPose(z, i); } return; }
+    const h = cible.closest("[data-gch]");
+    if (h) { const [id, d] = h.dataset.gch.split("|"); if (GRSPEC[id]) { GRDRILL[id] = d; GRPIN[id] = null; grRefaire(id); } return; }
+    const ret = cible.closest("[data-gcr]");
+    if (ret) { const id = ret.dataset.gcr; GRDRILL[id] = null; GRPIN[id] = null; grRefaire(id); return; }
+    const dt = cible.closest("[data-gcd]");
+    if (dt) { const id = dt.dataset.gcd, S = GRSPEC[id]; if (!S) return;
+      perPopup(grPer(id), () => { GRDRILL[id] = null; GRPIN[id] = null;
+        try { localStorage.setItem("grp_" + id, JSON.stringify(GRP[id])); } catch (er) {}
+        grRefaire(id); }, { choix: S.h ? GR_CHOIX_H : GR_CHOIX, titre: "Dates du graphique",
+          aide: S.h ? "Un seul jour = heure par heure." : "" });
+      return; }
+    const b = cible.closest("[data-gck],[data-gcp]"); if (!b) return;
     const [id, k] = (b.dataset.gck || b.dataset.gcp).split("|"), G = GRD[id]; if (!G) return;
     if (b.dataset.gcp) { const r = G.raccourcis.find(x => x.k === k); if (r) GRS[id] = r.m.slice(); }
-    else { const s = GRS[id] || []; GRS[id] = s.includes(k) ? s.filter(x => x !== k) : s.concat(k); }
+    else { const s = (GRS[id] || []).filter(x => G.m.some(y => y.k === x)); GRS[id] = s.includes(k) ? s.filter(x => x !== k) : s.concat(k); }
     try { localStorage.setItem("gr_" + id, JSON.stringify(GRS[id])); } catch (er) {}
-    const w = document.getElementById("gc-" + id); if (!w) return;
-    const sx = (w.querySelector(".gc-tu") || {}).scrollLeft || 0;
-    w.innerHTML = grInterieur(id);
-    const tu = w.querySelector(".gc-tu"); if (tu) tu.scrollLeft = sx;
-    const z = w.querySelector(".gc-z"); if (z) grPose(z, null);
+    grRefaire(id);
   });
 }
 function grStyle() {
@@ -2394,6 +2540,14 @@ function grStyle() {
   const st = document.createElement("style"); st.id = "gr-style";
   st.textContent = `
   .gc{display:flex;flex-direction:column;gap:12px;min-width:0;--g:46px;container-type:inline-size}
+  .gc-tete{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+  .gc-dates{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .gc-date,.gc-ret{border:1px solid var(--bord);background:var(--carte2);color:var(--texte);border-radius:999px;padding:8px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .gc-date span{color:var(--doux);font-size:11px;margin-left:2px}
+  .gc-date:hover,.gc-ret:hover{border-color:var(--accent)}
+  .gc-ret{background:none;color:var(--accent);border-color:var(--accent)}
+  .gc-h{margin-left:auto;border:1px solid var(--accent);background:none;color:var(--accent);border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
+  .gc-n .src{background:none;border-style:dashed;color:var(--tres-doux)}
   .gc-pre{display:inline-flex;flex-wrap:wrap;gap:3px;padding:4px;border-radius:999px;background:var(--carte2);border:1px solid var(--bord);align-self:flex-start;max-width:100%}
   .gc-pre button{border:0;background:none;color:var(--doux);border-radius:999px;padding:7px 15px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap}
   .gc-pre button:hover{color:var(--texte)}
@@ -2465,28 +2619,34 @@ function grStyle() {
   }`;
   document.head.appendChild(st);
 }
-/* Saint Muse : la marge est connue (barème fournisseur) → seuil de rentabilité du ROAS sur la période */
+/* le coût d'UNE commande selon son offre (Amysiaa) : { cout, estime } ; inconnue = offre pas reconnue */
+function coutCommandeOffre(M, cmd, m) {
+  if (M.tests[cmd]) return { cout: 0, test: true };
+  const o = M.offres.find(y => y.montants.some(v => Math.abs(v - m) < 0.005));
+  return o ? { cout: o.cout, estime: !!o.estime, o } : { cout: 0, inconnue: true };
+}
+/* Saint Muse : la marge est connue (barème fournisseur) → seuil de rentabilité du ROAS sur la période.
+   Pas d'heure par heure (Triple Whale ne nous donne que le jour). */
 function grDashSaintMuse(dates) {
-  const jours = grJours(dates, d => { const a = agreger([d]); return a.ca || a.spend; });
   const C = ds => { const a = agreger(ds);
     return { ca: a.ca, marge: a.contribution, pub: a.spend, roas: a.spend ? a.roas : null, margep: a.ca ? a.marge * 100 : null, cmd: a.n }; };
-  const be = jours.length ? agreger(jours).be : 0;
-  return { jours, html: grGrand("sm", jours, [
+  const html = grGrand("sm", { actif: d => { const a = agreger([d]); return a.ca || a.spend; }, C, m: [
     { k: "ca", nom: "Chiffre d'affaires", u: "usd", c: "bleu", sens: 1, cumul: true },
     { k: "marge", nom: "Marge ($)", u: "usd", c: "aqua", sens: 1, cumul: true },
     { k: "pub", nom: "Dépense pub", u: "usd", c: "orange", sens: 0, cumul: true },
     { k: "roas", nom: "ROAS", u: "x", c: "violet", sens: 1 },
     { k: "margep", nom: "Marge (%)", u: "pct", c: "rouge", sens: 1 },
-    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true }], C,
-    [{ k: "cm", nom: "CA et marge", m: ["ca", "marge"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }, { k: "cpm", nom: "CA, pub et marge", m: ["ca", "pub", "marge"] }],
-    ["ca", "marge"], { seuil: be > 0 ? be : null }) };
+    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true }],
+    raccourcis: [{ k: "cm", nom: "CA et marge", m: ["ca", "marge"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }, { k: "cpm", nom: "CA, pub et marge", m: ["ca", "pub", "marge"] }],
+    defaut: ["ca", "marge"], o: jours => { const be = jours.length ? agreger(jours).be : 0; return { seuil: be > 0 ? be : null }; } });
+  return { jours: (GRD.sm || {}).jours || [], html };
 }
 /* Une boutique SANS barème (Romyrosia) : jamais de marge ni de seuil (coût fournisseur pas connu).
-   01/12 : une boutique avec un coût PAR OFFRE (Amysiaa) a son bénéfice par jour et la ligne du seuil de
-   rentabilité sur le ROAS ; « ? » tant qu'une partie du coût est estimée ; un jour sans verdict = un trou. */
+   Une boutique avec un coût PAR OFFRE (Amysiaa) : bénéfice par jour, ligne du seuil de rentabilité sur le ROAS,
+   « ? » tant qu'une partie du coût est estimée, et l'HEURE PAR HEURE (pub Meta lue à l'heure + ventes de la caisse). */
 function grDashBoutique(J, dates, bid) {
-  const jours = grJours(dates, d => { const j = J[d] || {}; return j.ca || j.pin || j.meta; });
-  const T = aggBoutique(J, jours, bid), aC = !!T.c;
+  const recents = toutesLesDates().slice(-30), T = aggBoutique(J, recents, bid), aC = !!T.c;
+  const aH = !!(((typeof D !== "undefined" && D && D.caisse) || {})[bid]);
   const C = ds => { const a = aggBoutique(J, ds, aC ? bid : null);
     const r = { ca: a.ca, pub: a.pub, roas: a.pub ? a.roas : null, cmd: a.n };
     if (aC) r.benef = a.attente ? null : a.benef;
@@ -2497,38 +2657,51 @@ function grDashBoutique(J, dates, bid) {
     { k: "roas", nom: "ROAS", u: "x", c: "violet", sens: 1 },
     { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true }];
   if (aC) m.splice(1, 0, { k: "benef", nom: "Bénéfice" + (T.estime ? " ?" : ""), u: "usd", c: "aqua", sens: 1, cumul: true });
-  return { jours, html: grGrand("b-" + (bid || "x"), jours, m, C,
-    aC ? [{ k: "cb", nom: "CA et bénéfice", m: ["ca", "benef"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }, { k: "cp", nom: "CA et pub", m: ["ca", "pub"] }]
+  const oDe = a => aC ? { seuil: !a.attente && a.seuil ? a.seuil : null, seuilQ: a.estime, pasPerte: !!a.attente } : {};
+  const id = "b-" + (bid || "x");
+  const html = grGrand(id, { actif: d => { const j = J[d] || {}; return j.ca || j.pin || j.meta; }, C, m,
+    raccourcis: aC ? [{ k: "cb", nom: "CA et bénéfice", m: ["ca", "benef"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }, { k: "cp", nom: "CA et pub", m: ["ca", "pub"] }]
        : [{ k: "cp", nom: "CA et pub", m: ["ca", "pub"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }],
-    aC ? ["ca", "benef"] : ["ca", "pub"],
-    aC ? { seuil: !T.attente && T.seuil ? T.seuil : null, seuilQ: T.estime, pasPerte: !!T.attente } : {}) };
+    defaut: aC ? ["ca", "benef"] : ["ca", "pub"],
+    o: jours => oDe(aggBoutique(J, jours, bid)),
+    h: !aH ? null : { bid, lib: "Par heure : la pub Meta et les ventes de la caisse, en cumul depuis minuit (heure de Chicago).",
+      o: d => oDe(aggBoutique(J, [d], bid)),
+      C: (d, rows) => { const O = grCmdHeures(bid, d), M = COUTS_OFFRES[bid];
+        return hs => { const S = new Set(hs); let sp = 0; for (const r of rows) if (S.has(r[0])) sp += r[1];
+          let ca = 0, n = 0, fr = 0, co = 0, inc = false;
+          for (const o of O) if (S.has(o.h)) { n++; ca += o.m;
+            if (M) { fr += M.frais(o.m); const c = coutCommandeOffre(M, o.x.cmd, o.m); co += c.cout; inc = inc || !!c.inconnue; } }
+          const r = { ca, pub: sp, roas: sp ? ca / sp : null, cmd: n };
+          if (aC) r.benef = inc ? null : ca - fr - co - sp;
+          return r; }; } } });
+  return { jours: (GRD[id] || {}).jours || [], html };
 }
-/* Toutes les boutiques réunies */
+/* Toutes les boutiques réunies (pas d'heure par heure : Saint Muse n'a que le jour) */
 function grDashToutes(dates) {
   const auj = bqAujourdhui(), G = ds => bqGlobal({ dates: ds, couts: ds, auj }).T;
-  const jours = grJours(dates, d => { const t = G([d]); return t.ca || t.pub; });
-  const T = G(jours);
+  const T = G(toutesLesDates().slice(-30));
   const C = ds => { const t = G(ds);
     return { ca: t.ca, benef: t.benef, pub: t.pub, roas: t.pub ? t.ca / t.pub : null, margep: t.ca ? t.benef / t.ca * 100 : null, cmd: t.n }; };
-  return { jours, html: grGrand("toutes", jours, [
+  const html = grGrand("toutes", { actif: d => { const t = G([d]); return t.ca || t.pub; }, C, m: [
     { k: "ca", nom: "Chiffre d'affaires", u: "usd", c: "bleu", sens: 1, cumul: true },
     { k: "benef", nom: (T.incomplet ? "Bénéfice (une partie avant coût fournisseur)" : "Bénéfice") + (T.estime ? " ?" : ""), u: "usd", c: "aqua", sens: 1, cumul: true },
     { k: "pub", nom: "Dépense pub", u: "usd", c: "orange", sens: 0, cumul: true },
     { k: "roas", nom: "ROAS", u: "x", c: "violet", sens: 1 },
     { k: "margep", nom: "Marge (%)", u: "pct", c: "rouge", sens: 1 },
-    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true }], C,
-    [{ k: "cb", nom: "CA et bénéfice", m: ["ca", "benef"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }, { k: "cpb", nom: "CA, pub et bénéfice", m: ["ca", "pub", "benef"] }],
-    ["ca", "benef"], { pasPerte: !!T.incomplet }) };
+    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true }],
+    raccourcis: [{ k: "cb", nom: "CA et bénéfice", m: ["ca", "benef"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }, { k: "cpb", nom: "CA, pub et bénéfice", m: ["ca", "pub", "benef"] }],
+    defaut: ["ca", "benef"], o: jours => ({ pasPerte: !!G(jours).incomplet }) });
+  return { jours: (GRD.toutes || {}).jours || [], html };
 }
-/* Triple Free : chaque chiffre du tableau, jour par jour (même canal, même attribution que l'écran) */
+/* Triple Free : chaque chiffre du tableau, jour par jour (même canal, même attribution que l'écran) ;
+   heure par heure (Amysiaa, canal All ou Meta) : la pub Meta lue à l'heure et les ventes de la caisse. */
 function grTripleFree(bid, dates, canal, prem, T) {
-  const R1 = d => tfCalcul(bid, [d], canal, T);
-  const jours = grJours(dates, d => { const r = R1(d); return r && (r.pub.sp || r.pub.s || r.tot.n); });
   const V = x => (prem ? x.vF : x.v) || 0, CA = x => (prem ? x.caF : x.ca) || 0;
   const C = ds => { const x = (tfCalcul(bid, ds, canal, T) || {}).pub || {};
     return { sp: x.sp || 0, roas: x.sp ? CA(x) / x.sp : null, cmd: V(x), atc: x.atc || 0, cpa: V(x) ? x.sp / V(x) : null,
       cpm: x.im ? x.sp / x.im * 1000 : null, cpc: x.cl ? x.sp / x.cl : null, ctr: x.im ? x.cl / x.im * 100 : null }; };
-  return { jours, html: grGrand("tf", jours, [
+  const aH = canal !== "pinterest" && !!(((typeof D !== "undefined" && D && D.caisse) || {})[bid]);
+  const html = grGrand("tf", { actif: d => { const r = tfCalcul(bid, [d], canal, T); return r && (r.pub.sp || r.pub.s || r.tot.n); }, C, m: [
     { k: "sp", nom: "Dépense", u: "usd", c: "orange", sens: 0, cumul: true },
     { k: "roas", nom: "ROAS", u: "x", c: "bleu", sens: 1 },
     { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true },
@@ -2536,10 +2709,19 @@ function grTripleFree(bid, dates, canal, prem, T) {
     { k: "cpa", nom: "CPA", u: "usdu", c: "rouge", sens: -1 },
     { k: "cpm", nom: "CPM", u: "usdu", c: "aqua", sens: -1 },
     { k: "cpc", nom: "CPC", u: "usdu", c: "violet", sens: -1 },
-    { k: "ctr", nom: "CTR", u: "pct", c: "vert", sens: 1 }], C,
-    [{ k: "sr", nom: "Dépense et ROAS", m: ["sp", "roas"] }, { k: "ct", nom: "Coût du trafic", m: ["cpm", "cpc", "ctr"] },
-     { k: "vt", nom: "Ventes", m: ["cmd", "atc", "cpa"] }],
-    ["sp", "roas"]) };
+    { k: "ctr", nom: "CTR", u: "pct", c: "vert", sens: 1 }],
+    raccourcis: [{ k: "sr", nom: "Dépense et ROAS", m: ["sp", "roas"] }, { k: "ct", nom: "Coût du trafic", m: ["cpm", "cpc", "ctr"] },
+      { k: "vt", nom: "Ventes", m: ["cmd", "atc", "cpa"] }],
+    defaut: ["sp", "roas"],
+    h: !aH ? null : { bid, sans: ["atc"],
+      lib: "Par heure : la pub Meta et toutes les ventes de la caisse, en cumul depuis minuit (heure de Chicago). Les ajouts panier n'existent qu'au jour.",
+      C: (d, rows) => { const O = grCmdHeures(bid, d);
+        return hs => { const S = new Set(hs); let sp = 0, im = 0, cl = 0;
+          for (const r of rows) if (S.has(r[0])) { sp += r[1]; im += r[2]; cl += r[3]; }
+          const os = O.filter(o => S.has(o.h)), n = os.length, ca = os.reduce((s, o) => s + o.m, 0);
+          return { sp, roas: sp ? ca / sp : null, cmd: n, cpa: n ? sp / n : null,
+            cpm: im ? sp / im * 1000 : null, cpc: cl ? sp / cl : null, ctr: im ? cl / im * 100 : null }; }; } } });
+  return { jours: (GRD.tf || {}).jours || [], html };
 }
 /* >>> BOUTIQUES CALCUL */
 /* 26/11 (retour propriétaire : « je veux un calendrier, cliquer un jour et voir ce que j'ai fait
@@ -2872,6 +3054,15 @@ async function voirPubMetaM(ad, fmt) {
     if (zone()) zone().outerHTML = `<iframe src="${echap(a.src)}" width="${Math.min(+a.w || 335, 360)}" height="${Math.max(+a.h || 0, hMin)}"
       allow="autoplay; encrypted-media; fullscreen" referrerpolicy="no-referrer"></iframe><div class="ba-src" style="text-align:center">${echap(a.nom || "")} · aperçu officiel Meta</div>`;
   } catch (e) { if (zone()) zone().textContent = "Aperçu indisponible : " + e.message; }
+}
+// 01/12 : les heures Meta d'une journée (graphique Amysiaa « heure par heure ») — robot ?heures=, chiffré ; banc : factice
+async function GR_HEURES_CHARGER(bid, d) {
+  if (["localhost", "127.0.0.1"].includes(location.hostname)) return grHeuresFactices(bid, d);
+  const r = await fetch(ROBOT + "?heures=" + encodeURIComponent(bid) + "&d=" + encodeURIComponent(d),
+    { headers: { "x-jeton": localStorage.getItem("j") || "" }, cache: "no-store" });
+  if (!r.ok) throw new Error(r.status === 404 ? "pas de pub Meta branchée pour cette boutique" : "le robot a répondu " + r.status);
+  const a = await dechiffrer(await r.arrayBuffer(), localStorage.getItem("m") || "");
+  return Array.isArray(a.h) ? a.h : [];
 }
 function rendreAdsPer() {
   const w = $("#ads-per"); if (!w || !D) return;
