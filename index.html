@@ -715,7 +715,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v62";
+const VERSION = "v63";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1373,6 +1373,9 @@ function bqBoutiques(dates) {
         if (j) { r.ca += j.ca || 0; r.n += j.n || 0; r.frais += j.frais || 0; r.remb += j.remb || 0; r.sb += j.sb || 0;
                  // 26/11 : la pub lue par Triple Free (robot : champs pin / meta du jour)
                  r.pin += j.pin || 0; r.meta += j.meta || 0; r.pub += (j.pin || 0) + (j.meta || 0); } }
+      // 01/12 : coût par offre (Amysiaa) → coût fournisseur + frais de la caisse ; « ? » si une partie est estimée
+      const c = coutsBoutique(b.id, J, dates);
+      if (c) { r.cogs = c.cout; r.frais += c.frais; r.sb = c.attente; r.estime = c.estime; }
     }
     r.horsUsd = !!(r.devise && r.devise !== "USD");   // jamais additionné sans conversion
     r.benef = r.ca - r.pub - r.cogs - r.frais;
@@ -1383,8 +1386,9 @@ function bqBoutiques(dates) {
 }
 function bqGlobal(P) {
   const S = bqBoutiques(P.dates), dedans = S.filter(s => !s.horsUsd && s.etat !== "pas branchée");
-  const T = { ca: 0, n: 0, meta: 0, pin: 0, pub: 0, cogs: 0, frais: 0, benef: 0, incomplet: false };
-  for (const s of dedans) { for (const k of ["ca", "n", "meta", "pin", "pub", "cogs", "frais", "benef"]) T[k] += s[k]; T.incomplet = T.incomplet || s.incomplet; }
+  const T = { ca: 0, n: 0, meta: 0, pin: 0, pub: 0, cogs: 0, frais: 0, benef: 0, incomplet: false, estime: false };
+  for (const s of dedans) { for (const k of ["ca", "n", "meta", "pin", "pub", "cogs", "frais", "benef"]) T[k] += s[k];
+    T.incomplet = T.incomplet || s.incomplet; T.estime = T.estime || !!s.estime; }
   const B = D.boutiques || {}, thbR = B.thb || null, aboOk = !!B.abos;
   const abos = P.couts.flatMap(iso => bqAbosDuJour(iso).map(a => ({ ...a, iso, passe: iso <= P.auj })));
   const thb = thbR ? P.couts.filter(iso => +iso.slice(8, 10) === thbR.jour).map(iso => ({ nom: "THB", montant: thbR.montant, iso, passe: iso <= P.auj })) : [];
@@ -1427,7 +1431,7 @@ function bqCourt(v) {   // montant compact pour une case : $312 · −$45 · $1,
 /* 27/11 : une boutique SANS barème fournisseur (Romyrosia, Amysiaa) — son tableau de bord, mobile
    ET Rise Studio. CA, commandes, frais, pub lue — JAMAIS de marge ni de verdict « rentable »
    (le coût fournisseur n'est pas connu, on ne l'invente pas). */
-function aggBoutique(J, dates) {
+function aggBoutique(J, dates, bid) {
   const a = { ca: 0, n: 0, frais: 0, remb: 0, pin: 0, meta: 0 };
   for (const d of dates) { const j = J[d]; if (!j) continue;
     a.ca += j.ca || 0; a.n += j.n || 0; a.frais += j.frais || 0; a.remb += j.remb || 0;
@@ -1436,7 +1440,96 @@ function aggBoutique(J, dates) {
   a.fraisInconnus = a.ca > 0 && a.frais === 0;   // la caisse maison encaisse hors Shopify : 0 $ remonté ≠ 0 $ payé
   a.reste = a.ca - a.pub - a.frais;
   a.roas = a.pub ? a.ca / a.pub : 0;
+  // 01/12 : une boutique qui a un coût par offre (Amysiaa) → frais de la caisse, coût fournisseur, bénéfice, seuil
+  const c = bid ? coutsBoutique(bid, J, dates) : null;
+  if (c) {
+    a.c = c; a.fraisInconnus = false; a.frais += c.frais; a.cout = c.cout; a.estime = c.estime; a.attente = c.attente;
+    a.reste = a.ca - a.pub - a.frais;
+    a.benef = a.reste - c.cout;
+    a.seuil = !c.attente && a.ca > 0 && a.ca - a.frais - c.cout > 0 ? a.ca / (a.ca - a.frais - c.cout) : null;   // un coût manque → pas de seuil
+  }
   return a;
+}
+/* ═══ 01/12 — Le coût fournisseur d'une boutique SANS barème, OFFRE PAR OFFRE (demande du propriétaire, via le
+   Manager). Amysiaa (savon kaki) : le coût Judy livré US de chaque offre + les frais Slash → le ROAS BE (seuil de
+   rentabilité) de chaque offre et le bénéfice de CHAQUE jour, web ET mobile.
+   - 2 et 3 savons : coûts Judy LUS le 27/11 (9,73 $ et 12,78 $).
+   - 6 et 12 savons : pas encore donnés par Judy (vendredi 4/12) → ESTIMATION validée par le propriétaire le 01/12,
+     TOUJOURS affichée avec un « ? » (0,76 $ de produit par savon, +2,29 $ de port par savon après le 3e, +2 $ de
+     cadeaux, supposé). Le verdict porte lui aussi le « ? » tant qu'une commande utilise un coût estimé.
+   - Frais Slash LUS le 30/11 : 3 % + 0,40 $ par paiement. Le e-book ne coûte rien.
+   - L'offre d'une commande = le MONTANT payé à la caisse (table intents, lecture seule, statut « ordered »).
+     2 savons = 29,99 $, ou 33,98 $ avec les 3,99 $ de livraison (payante sous 35,99 $). Un montant inconnu =
+     « offre pas reconnue » ; une commande Shopify absente de la caisse = pareil : PAS de verdict ce jour-là,
+     jamais un coût inventé. (Le robot lit 120 jours de caisse : au-delà, les jours restent sans verdict.)
+   - Bénéfice = CA Shopify (remboursements déduits) − pub lue (Meta + Pinterest) − frais Slash − coût Judy. ═══ */
+const COUTS_OFFRES = {
+  amysiaa: {
+    fournisseur: "Judy", fraisNom: "Slash", fraisLib: "3 % + 0,40 $ par paiement", frais: m => m * 0.03 + 0.40,
+    attente: "vrais prix de Judy pour 6 et 12 savons : vendredi 4/12",
+    estimLib: "estimation : 0,76 $ de produit par savon, +2,29 $ de port par savon après le 3e, +2 $ de cadeaux (supposé)",
+    offres: [
+      { nom: "2 savons", prix: 29.99, montants: [29.99, 33.98], cout: 9.73, port: 33.98 },
+      { nom: "3 savons", prix: 39.99, montants: [39.99], cout: 12.78, note: "livraison offerte" },
+      { nom: "6 savons + porte-savon et pochette", prix: 59.99, montants: [59.99], cout: 23.94, estime: true },
+      { nom: "12 savons (2 × pack 6)", prix: 119.98, montants: [119.98], cout: 42.24, estime: true }],
+    tests: { "#1001": "commande test du 26/11 : pas de coût fournisseur" } } };
+// ROAS BE d'une offre = prix ÷ (prix − frais − coût fournisseur) ; m = le montant payé (par défaut le prix)
+function beOffre(M, o, m) { m = m == null ? o.prix : m; const r = m - M.frais(m) - o.cout; return r > 0 ? m / r : null; }
+function coutsBoutique(bid, J, dates) {
+  const M = COUTS_OFFRES[bid], C = ((typeof D !== "undefined" && D && D.caisse) || {})[bid];
+  if (!M || !C || !Array.isArray(C.p)) return null;
+  const ds = new Set(dates), { P } = csPaiements(C), nCaisse = {};
+  const r = { M, n: 0, ventes: 0, frais: 0, cout: 0, estime: false, inconnues: 0, horsCaisse: 0, cmds: [] };
+  for (const x of P) {
+    if (x.st !== "ordered" || !ds.has(x.jour)) continue;
+    nCaisse[x.jour] = (nCaisse[x.jour] || 0) + 1;
+    r.n++; r.ventes += x.m; r.frais += M.frais(x.m);
+    const test = M.tests[x.cmd], o = test ? null : M.offres.find(y => y.montants.some(v => Math.abs(v - x.m) < 0.005));
+    if (test) { r.cmds.push({ cmd: x.cmd, m: x.m, jour: x.jour, test }); continue; }
+    if (!o) { r.inconnues++; r.cmds.push({ cmd: x.cmd, m: x.m, jour: x.jour, inconnue: true }); continue; }
+    r.cout += o.cout; if (o.estime) r.estime = true;
+    r.cmds.push({ cmd: x.cmd, m: x.m, jour: x.jour, o });
+  }
+  for (const d of dates) { const n = (J[d] || {}).n || 0; if (n > (nCaisse[d] || 0)) r.horsCaisse += n - (nCaisse[d] || 0); }
+  r.attente = r.inconnues + r.horsCaisse;
+  return r;
+}
+// le verdict d'une période (null = la boutique n'a pas de coût par offre)
+function verdictBoutique(a) {
+  if (!a || !a.c) return null;
+  if (a.attente) return { cl: "encours", txt: "PAS DE VERDICT", q: "", pourquoi: a.c.inconnues ? "offre pas reconnue" : "commande hors caisse" };
+  return { cl: a.benef >= 0 ? "ok" : "non", txt: a.benef >= 0 ? "RENTABLE" : "PAS RENTABLE", q: a.estime ? "\u00a0?" : "" };
+}
+// le petit « ? » d'un chiffre estimé
+const beQ = on => { if (!on) return ""; beStyle(); return `<span class="be-q" title="estimation : le vrai prix arrive vendredi 4/12">?</span>`; };
+/* le tableau « ROAS BE par offre » (mêmes lignes web et mobile) ; money = le format $ de l'app */
+function beTableau(bid, money) {
+  const M = COUTS_OFFRES[bid]; if (!M) return "";
+  beStyle();
+  const lig = M.offres.map(o => { const be = beOffre(M, o), beP = o.port ? beOffre(M, o, o.port) : null;
+    return `<div class="be-l">
+      <div class="be-o"><b>${echap(o.nom)}</b><small>${money(o.prix)}${o.port ? ` · ${money(o.port)} avec la livraison` : o.note ? " · " + echap(o.note) : ""}</small></div>
+      <div class="be-c"><small>${echap(M.fournisseur)}</small>${o.estime ? "≈ " : ""}${money(o.cout)}${beQ(o.estime)}</div>
+      <div class="be-c"><small>${echap(M.fraisNom)}</small>${money(M.frais(o.prix))}</div>
+      <div class="be-r"><small>ROAS BE</small><b>${be ? grX(be) : "—"}${beQ(o.estime)}</b>${beP ? `<small>${grX(beP)} avec la livraison</small>` : ""}</div></div>`; }).join("");
+  return `<div class="be-t">${lig}</div>
+    <div class="be-n">ROAS BE = prix ÷ (prix − frais ${echap(M.fraisNom)} − coût ${echap(M.fournisseur)}). Au-dessus, la pub est payée et il reste du bénéfice ; en dessous, perte.
+      Frais ${echap(M.fraisNom)} : ${echap(M.fraisLib)}. <b>?</b> = ${echap(M.estimLib)} · ${echap(M.attente)}.</div>`;
+}
+function beStyle() {
+  if (document.getElementById("be-style")) return;
+  const st = document.createElement("style"); st.id = "be-style";
+  st.textContent = `
+  .be-t{display:flex;flex-direction:column;gap:8px}
+  .be-l{display:grid;grid-template-columns:minmax(0,2.2fr) 1fr 1fr 1.1fr;gap:10px;align-items:center;padding:11px 14px;border:1px solid var(--bord);border-radius:14px;background:var(--carte2)}
+  .be-l small{display:block;font-size:11px;color:var(--tres-doux);font-weight:600;line-height:1.3}
+  .be-o b{font-size:14px}.be-c{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+  .be-r{text-align:right}.be-r b{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
+  .be-q{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;background:var(--orange-fond,rgba(235,104,52,.12));color:var(--orange,#eb6834);font-size:10.5px;font-weight:800;vertical-align:2px;cursor:help}
+  .be-n{font-size:12px;color:var(--doux);margin-top:10px;line-height:1.45}
+  @media (max-width:560px){ .be-l{grid-template-columns:1fr 1fr;row-gap:8px}.be-o{grid-column:1/-1}.be-r{grid-column:2;grid-row:2/4;align-self:center} }`;
+  document.head.appendChild(st);
 }
 
 /* ═══ Triple Free (26/11) — le calcul par pub, PARTAGÉ depuis le 30/11 : Rise Studio (onglet Triple
@@ -2203,7 +2296,7 @@ function grInterieur(id) {
     const perte = e.lo < 0 && u === "usd" ? `<rect x="0" y="${Y0.toFixed(1)}" width="${W}" height="${(hB - 6 - Y0).toFixed(1)}" class="gc-perte"/>` : "";
     const perteLib = perte ? `<span class="gc-ref perte" style="top:${(hB - 6).toFixed(1)}px">en perte</span>` : "";
     const ligS = seuil ? `<line x1="0" x2="${W}" y1="${Y(seuil).toFixed(1)}" y2="${Y(seuil).toFixed(1)}" class="gc-s"/>` : "";
-    const titre = multi || seuil ? `<div class="gc-bt">${ss.map(x => `<span><i style="background:${coul(x.c)}"></i>${echap(x.nom)}</span>`).join("")}${seuil ? `<span class="s"><i></i>seuil de rentabilité ${echap(grX(seuil))}</span>` : ""}</div>` : "";
+    const titre = multi || seuil ? `<div class="gc-bt">${ss.map(x => `<span><i style="background:${coul(x.c)}"></i>${echap(x.nom)}</span>`).join("")}${seuil ? `<span class="s"><i></i>seuil de rentabilité ${echap(grX(seuil))}${G.o.seuilQ ? " ?" : ""}</span>` : ""}</div>` : "";
     haut = top + hB + ecart;
     return `${titre}<div class="gc-b" style="height:${hB}px;margin-bottom:${bi < unites.length - 1 ? ecart : 0}px">${lab}${perteLib}
       <svg viewBox="0 0 ${W} ${hB}" preserveAspectRatio="none" aria-hidden="true">
@@ -2235,7 +2328,7 @@ function grInterieur(id) {
     if (j.length) notes.push(k ? `<span class="mal">En perte : <b>${k} jour${k > 1 ? "s" : ""} sur ${j.length}</b></span>` : `<span class="bon">Aucun jour en perte sur ${j.length}</span>`); }
   const Ro = choisis.find(x => x.k === "roas");
   if (Ro && G.o.seuil) { const j = iF.filter(i => Ro.v[i] != null), k = j.filter(i => Ro.v[i] >= G.o.seuil).length;
-    if (j.length) notes.push(`<span>ROAS au-dessus du seuil (${echap(grX(G.o.seuil))}) : <b>${k} jour${k > 1 ? "s" : ""} sur ${j.length}</b></span>`); }
+    if (j.length) notes.push(`<span>ROAS au-dessus du seuil (${echap(grX(G.o.seuil))}${G.o.seuilQ ? " ?" : ""}) : <b>${k} jour${k > 1 ? "s" : ""} sur ${j.length}</b></span>`); }
   return tuiles + `<div class="gc-pan" style="--lead:${lead}">
       <div class="gc-r"></div>
       <div class="gc-z" data-gc="${id}">${html}
@@ -2388,17 +2481,27 @@ function grDashSaintMuse(dates) {
     [{ k: "cm", nom: "CA et marge", m: ["ca", "marge"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }, { k: "cpm", nom: "CA, pub et marge", m: ["ca", "pub", "marge"] }],
     ["ca", "marge"], { seuil: be > 0 ? be : null }) };
 }
-/* Une boutique SANS barème (Amysiaa, Romyrosia) : jamais de marge ni de seuil (coût fournisseur pas connu) */
+/* Une boutique SANS barème (Romyrosia) : jamais de marge ni de seuil (coût fournisseur pas connu).
+   01/12 : une boutique avec un coût PAR OFFRE (Amysiaa) a son bénéfice par jour et la ligne du seuil de
+   rentabilité sur le ROAS ; « ? » tant qu'une partie du coût est estimée ; un jour sans verdict = un trou. */
 function grDashBoutique(J, dates, bid) {
   const jours = grJours(dates, d => { const j = J[d] || {}; return j.ca || j.pin || j.meta; });
-  const C = ds => { const a = aggBoutique(J, ds); return { ca: a.ca, pub: a.pub, roas: a.pub ? a.roas : null, cmd: a.n }; };
-  return { jours, html: grGrand("b-" + (bid || "x"), jours, [
+  const T = aggBoutique(J, jours, bid), aC = !!T.c;
+  const C = ds => { const a = aggBoutique(J, ds, aC ? bid : null);
+    const r = { ca: a.ca, pub: a.pub, roas: a.pub ? a.roas : null, cmd: a.n };
+    if (aC) r.benef = a.attente ? null : a.benef;
+    return r; };
+  const m = [
     { k: "ca", nom: "Chiffre d'affaires", u: "usd", c: "bleu", sens: 1, cumul: true },
     { k: "pub", nom: "Pub lue", u: "usd", c: "orange", sens: 0, cumul: true },
     { k: "roas", nom: "ROAS", u: "x", c: "violet", sens: 1 },
-    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true }], C,
-    [{ k: "cp", nom: "CA et pub", m: ["ca", "pub"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }],
-    ["ca", "pub"]) };
+    { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true }];
+  if (aC) m.splice(1, 0, { k: "benef", nom: "Bénéfice" + (T.estime ? " ?" : ""), u: "usd", c: "aqua", sens: 1, cumul: true });
+  return { jours, html: grGrand("b-" + (bid || "x"), jours, m, C,
+    aC ? [{ k: "cb", nom: "CA et bénéfice", m: ["ca", "benef"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }, { k: "cp", nom: "CA et pub", m: ["ca", "pub"] }]
+       : [{ k: "cp", nom: "CA et pub", m: ["ca", "pub"] }, { k: "pr", nom: "Pub et ROAS", m: ["pub", "roas"] }],
+    aC ? ["ca", "benef"] : ["ca", "pub"],
+    aC ? { seuil: !T.attente && T.seuil ? T.seuil : null, seuilQ: T.estime, pasPerte: !!T.attente } : {}) };
 }
 /* Toutes les boutiques réunies */
 function grDashToutes(dates) {
@@ -2409,7 +2512,7 @@ function grDashToutes(dates) {
     return { ca: t.ca, benef: t.benef, pub: t.pub, roas: t.pub ? t.ca / t.pub : null, margep: t.ca ? t.benef / t.ca * 100 : null, cmd: t.n }; };
   return { jours, html: grGrand("toutes", jours, [
     { k: "ca", nom: "Chiffre d'affaires", u: "usd", c: "bleu", sens: 1, cumul: true },
-    { k: "benef", nom: T.incomplet ? "Bénéfice (une partie avant coût fournisseur)" : "Bénéfice", u: "usd", c: "aqua", sens: 1, cumul: true },
+    { k: "benef", nom: (T.incomplet ? "Bénéfice (une partie avant coût fournisseur)" : "Bénéfice") + (T.estime ? " ?" : ""), u: "usd", c: "aqua", sens: 1, cumul: true },
     { k: "pub", nom: "Dépense pub", u: "usd", c: "orange", sens: 0, cumul: true },
     { k: "roas", nom: "ROAS", u: "x", c: "violet", sens: 1 },
     { k: "margep", nom: "Marge (%)", u: "pct", c: "rouge", sens: 1 },
@@ -2464,18 +2567,18 @@ function rendreToutesBoutiques() {
     return `<div class="bqm-pile"><i style="width:${p(s.pub)};background:var(--accent)"></i><i style="width:${p(s.cogs)};background:#c9a27a"></i><i style="width:${p(s.frais)};background:var(--tres-doux)"></i><i style="width:${p(s.benef)};background:var(--vert)"></i></div>`; };
   const etat = s => s.etat === "erreur" ? "lecture Shopify en panne" : s.etat === "pas branchée" ? "pas encore branchée"
     : s.horsUsd ? "devise " + echap(s.devise) + " — pas additionnée" : s.vide ? (s.jour || "pas encore de ventes")
-    : `CA ${eur(s.ca)} · pub ${eur(s.pub)} · ${s.n} cmd${s.incomplet ? " · sans barème fournisseur" : ""}`;
+    : `CA ${eur(s.ca)} · pub ${eur(s.pub)} · ${s.n} cmd${s.incomplet ? " · commande sans coût connu" : ""}${s.estime ? " · ? coût Judy estimé" : ""}`;
   const boutique = s => `<details class="bqm-b"><summary><div><div class="n">${echap(s.nom)}<span class="fl">›</span></div><small>${etat(s)}</small></div>
-      <b style="color:${s.vide ? "var(--texte)" : coul(s.benef)}">${eur(s.benef)}</b></summary>
+      <b style="color:${s.vide ? "var(--texte)" : coul(s.benef)}">${eur(s.benef)}${beQ(s.estime)}</b></summary>
       <div class="bqm-det">
         ${lg("Chiffre d'affaires", eur(s.ca))}
         ${lg("Pub Meta", eur(s.srcPub ? s.meta : 0))}
         ${lg("Pub Pinterest", eur(s.srcPub ? s.pin : 0))}
         ${s.nonReparti > 0.01 ? lg("Pub non répartie", eur(s.nonReparti)) : ""}
-        ${lg("Fournisseur (agent)", s.incomplet ? s.sb + " cmd sans barème" : eur(s.cogs))}
+        ${lg(COUTS_OFFRES[s.id] ? "Fournisseur" : "Fournisseur (agent)", s.incomplet ? s.sb + " cmd sans coût connu" : eur(s.cogs) + beQ(s.estime))}
         ${lg("Frais de paiement", eur(s.frais))}
-        ${lg("<b>Bénéfice</b>" + (s.incomplet ? " <small>avant coût fournisseur</small>" : ""), `<span style="color:${coul(s.benef)}">${eur(s.benef)}</span>`)}
-        <div class="bqm-src">CA : ${echap(s.srcCa)} · Pub : ${s.srcPub ? echap(s.srcPub) : "aucun compte pub relié"} · Fournisseur : ${s.srcFourn ? echap(s.srcFourn) : "pas encore de barème, jamais estimé"}</div>
+        ${lg("<b>Bénéfice</b>" + (s.incomplet ? " <small>avant coût fournisseur</small>" : ""), `<span style="color:${coul(s.benef)}">${eur(s.benef)}</span>${beQ(s.estime)}`)}
+        <div class="bqm-src">CA : ${echap(s.srcCa)} · Pub : ${s.srcPub ? echap(s.srcPub) : "aucun compte pub relié"} · Fournisseur : ${COUTS_OFFRES[s.id] ? "Judy par offre (2 et 3 savons lus, 6 et 12 savons estimés « ? » jusqu'au 4/12) + frais Slash" : s.srcFourn ? echap(s.srcFourn) : "pas encore de barème, jamais estimé"}</div>
       </div></details>`;
   const passes = G.abos.filter(a => a.passe);
   const thbL = G.thb.length ? (G.thbPasse ? eur(-G.thbPasse) : "à venir le " + ddmm(G.thb[0].iso)) : "—";
@@ -2515,8 +2618,8 @@ function rendreToutesBoutiques() {
     + (G1.thb.length ? lg('<span style="color:#a855f7">●</span> THB prélevé', eur(-G1.thbPasse)) : "");
   const jour = `<div class="bqj" id="bqj">
       <div class="bqm-lib">${nomJ} · toutes les boutiques</div>
-      ${actif1 ? `<div class="bqm-gros" style="color:${coul(T1.benef)}">${eur(T1.benef)}</div>
-      <div class="bqm-sous">CA ${eur(T1.ca)} · ${T1.n} commande${T1.n > 1 ? "s" : ""} · pub ${eur(T1.pub)} · fournisseur ${eur(T1.cogs)} · frais ${eur(T1.frais)}${T1.incomplet ? " · avant coût fournisseur des commandes sans barème" : ""}</div>
+      ${actif1 ? `<div class="bqm-gros" style="color:${coul(T1.benef)}">${eur(T1.benef)}${beQ(T1.estime)}</div>
+      <div class="bqm-sous">CA ${eur(T1.ca)} · ${T1.n} commande${T1.n > 1 ? "s" : ""} · pub ${eur(T1.pub)} · fournisseur ${eur(T1.cogs)} · frais ${eur(T1.frais)}${T1.incomplet ? " · avant coût fournisseur des commandes sans coût connu" : ""}${T1.estime ? " · ? = coût Judy des packs 6 / 12 savons estimé" : ""}</div>
       ${pile(T1)}` : `<div class="bqm-sous" style="margin:6px 0 10px">Aucune vente ni dépense pub ${unJour ? "ce jour-là" : "sur cette période"}.</div>`}
       ${G1.S.map(s => boutique({ ...s, jour: unJour ? "rien ce jour-là" : "rien sur cette période" })).join("")}
       ${prelevL ? `<div class="bqm-glob">${prelevL}
@@ -2534,8 +2637,8 @@ function rendreToutesBoutiques() {
     ${jour}
     <div class="bqm-mois-tete">Le mois · ${P.lib}</div>
     <div class="bqm-lib">Bénéfice des boutiques</div>
-    <div class="bqm-gros" style="color:${coul(T.benef)}">${eur(T.benef)}</div>
-    <div class="bqm-sous">CA ${eur(T.ca)} · pub ${eur(T.pub)} · fournisseur ${eur(T.cogs)} · frais ${eur(T.frais)}</div>
+    <div class="bqm-gros" style="color:${coul(T.benef)}">${eur(T.benef)}${beQ(T.estime)}</div>
+    <div class="bqm-sous">CA ${eur(T.ca)} · pub ${eur(T.pub)} · fournisseur ${eur(T.cogs)} · frais ${eur(T.frais)}${T.estime ? " · ? = coût Judy des packs 6 / 12 savons estimé (vrais prix vendredi 4/12)" : ""}</div>
     ${pile(T)}
     <div class="bqm-leg"><span><i style="background:var(--accent)"></i>pub</span><span><i style="background:#c9a27a"></i>fournisseur</span><span><i style="background:var(--tres-doux)"></i>frais</span><span><i style="background:var(--vert)"></i>bénéfice</span></div>
     ${G.S.map(boutique).join("")}
@@ -2587,7 +2690,20 @@ function rendreBoutiqueSeule() {
   const metaB = (B.tfCanaux || []).includes("facebook");   // 29/11 : Meta branché (Amysiaa), lecture seule
   const lg = (l, v) => `<div class="ligne"><div class="nom"><div class="t">${l}</div></div><div class="chiffres"><b>${v}</b></div></div>`;
   const pasConnu = `<span style="color:var(--tres-doux)">pas encore connu</span>`;
-  const lignes = a => `
+  // 01/12 : Amysiaa a un coût par offre (Judy + Slash) → bénéfice et verdict ; « ? » si une partie est estimée
+  const coul = v => v >= 0 ? "var(--vert)" : "var(--rouge)";
+  const parOffre = c => { const k = {}; for (const x of c.cmds) { const nm = x.test ? "test" : x.inconnue ? "offre pas reconnue" : x.o.nom; k[nm] = (k[nm] || 0) + 1; }
+    return Object.entries(k).map(([nm, q]) => q + " × " + nm).join(" · "); };
+  const lignesCout = a => { const M = a.c.M, v = verdictBoutique(a); return `
+    ${lg("Chiffre d'affaires <small>Shopify, payé, remboursements déduits</small>", eur(a.ca))}
+    ${lg(`Commandes${a.c.cmds.length ? ` <small>${echap(parOffre(a.c))}</small>` : ""}`, a.n)}
+    ${lg(`Pub <small>Meta ${eur(a.meta)}${a.pin ? " · Pinterest " + eur(a.pin) : ""}</small>`, "− " + eur(a.pub))}
+    ${lg(`Frais ${echap(M.fraisNom)} <small>${echap(M.fraisLib)}</small>`, "− " + eur(a.c.frais))}
+    ${lg(`Coût ${echap(M.fournisseur)}${a.estime ? " <small>packs 6 / 12 savons estimés</small>" : ""}${a.attente ? ` <small style="color:var(--rouge)">${a.c.inconnues ? "offre pas reconnue" : "commande hors caisse"} : coût pas connu</small>` : ""}`, "− " + (a.estime ? "≈ " : "") + eur(a.cout) + beQ(a.estime))}
+    ${lg(`<b>Bénéfice</b>${v && v.cl !== "encours" ? ` <small>${v.txt.toLowerCase()}${v.q}</small>` : a.attente ? " <small>pas de verdict : un coût manque</small>" : ""}`,
+      `<span style="color:${a.attente ? "var(--doux)" : coul(a.benef)}">${eur(a.benef)}</span>${beQ(a.estime)}`)}
+    ${lg("ROAS <small>seuil = CA ÷ (CA − frais − coût fournisseur)</small>", (a.pub ? num(a.roas) : "—") + ` <small style="display:inline;color:var(--tres-doux)">seuil ${a.seuil ? num(a.seuil) : "—"}${a.estime && a.seuil ? " ?" : ""}</small>`)}`; };
+  const lignes = a => a.c ? lignesCout(a) : `
     ${lg("Chiffre d'affaires <small>Shopify, payé, remboursements déduits</small>", eur(a.ca))}
     ${lg("Commandes", a.n + (a.n ? ` <small style="display:inline;color:var(--tres-doux)">· panier ${eur(a.ca / a.n)}</small>` : ""))}
     ${lg("Pub Pinterest", pinB ? eur(a.pin) : `<span style="color:var(--tres-doux)">pas branchée</span>`)}
@@ -2603,15 +2719,16 @@ function rendreBoutiqueSeule() {
   for (let d = 1, nbJ = new Date(Date.UTC(an, mo + 1, 0)).getUTCDate(); d <= nbJ; d++) {
     const iso = BS.ym + "-" + String(d).padStart(2, "0");
     if (iso > auj) { cases += `<div class="case bqc-c futur"><b>${d}</b></div>`; continue; }
-    const jd = J[iso] || {}, act = jd.n || jd.ca || jd.pin;
-    const cl = (act ? "act" : "") + (iso === auj ? " ajd" : "") + (iso === deb || iso === finP ? " sel" : iso > deb && iso < finP ? " dans" : "");
-    cases += `<button class="case bqc-c ${cl}" data-bsj="${iso}"><b>${d}</b>${act ? `<small>${bqCourt(jd.ca || 0)}</small>` : ""}</button>`;
+    const jd = J[iso] || {}, act = jd.n || jd.ca || jd.pin || jd.meta;
+    const aj = act ? aggBoutique(J, [iso], B.id) : null, vj = aj && iso !== auj ? verdictBoutique(aj) : null;
+    const cl = (act ? (vj && vj.cl === "ok" ? "pos" : vj && vj.cl === "non" ? "neg" : "act") : "") + (iso === auj ? " ajd" : "") + (iso === deb || iso === finP ? " sel" : iso > deb && iso < finP ? " dans" : "");
+    cases += `<button class="case bqc-c ${cl}" data-bsj="${iso}"><b>${d}</b>${act ? `<small>${aj && aj.c && !aj.attente ? bqCourt(aj.benef) + (aj.estime ? "?" : "") : bqCourt(jd.ca || 0)}</small>` : ""}</button>`;
   }
   // ── le jour ou la période choisis ──
-  const P1 = bqPeriodeDates(deb, finP), a1 = aggBoutique(J, P1.dates), un = P1.nbJours === 1;
+  const P1 = bqPeriodeDates(deb, finP), a1 = aggBoutique(J, P1.dates, B.id), un = P1.nbJours === 1, v1 = verdictBoutique(a1);
   const nomJ = !un ? `${maj1(P1.lib)} (${P1.nbJours} jours)` : deb === auj ? "Aujourd'hui"
     : maj1(new Date(deb + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }));
-  const Pm = bqPeriodeMois(BS.ym), am = aggBoutique(J, Pm.dates);
+  const Pm = bqPeriodeMois(BS.ym), am = aggBoutique(J, Pm.dates, B.id);
   $("#bout-lib").textContent = Pm.lib;
   w.innerHTML = `
     <div class="cal-tete">
@@ -2620,16 +2737,20 @@ function rendreBoutiqueSeule() {
       <button data-bsmois="1" ${BS.ym >= dernYm ? "disabled" : ""} title="Mois suivant">›</button>
     </div>
     <div class="cal bqc-cal">${cases}</div>
-    <div class="bqc-leg">Dans chaque case : le CA du jour. Touche un jour pour le détail, puis un 2e pour une période.
-      Pas de vert / rouge : le coût fournisseur de ${echap(B.nom)} n'est pas encore connu.</div>
+    ${a1.c ? `<div class="bqc-leg">Dans chaque case : le bénéfice du jour (vert = rentable, rouge = pas rentable, « ? » = coût Judy estimé ; orange = pas de verdict, un coût manque). Touche un jour pour le détail, puis un 2e pour une période.</div>`
+      : `<div class="bqc-leg">Dans chaque case : le CA du jour. Touche un jour pour le détail, puis un 2e pour une période.
+      Pas de vert / rouge : le coût fournisseur de ${echap(B.nom)} n'est pas encore connu.</div>`}
     <div class="bqj" id="bsj">
-      <div class="bqm-lib">${nomJ} · ${echap(B.nom)}</div>
-      <div class="bqm-gros" style="color:var(--texte)">${eur(a1.ca)}</div>
-      <div class="bqm-sous">${a1.n} commande${a1.n > 1 ? "s" : ""} · pub ${pinB || metaB ? eur(a1.pub) : "pas branchée"} · ROAS ${a1.pub ? num(a1.roas) : "—"}</div>
+      <div class="bqm-lib">${nomJ} · ${echap(B.nom)}${v1 && !(un && deb === auj) ? ` · <b style="color:${v1.cl === "ok" ? "var(--vert)" : v1.cl === "non" ? "var(--rouge)" : "var(--doux)"}">${v1.txt.toLowerCase()}${v1.q}</b>` : ""}</div>
+      ${a1.c ? `<div class="bqm-gros" style="color:${a1.attente ? "var(--doux)" : coul(a1.benef)}">${eur(a1.benef)}${beQ(a1.estime)}</div>
+      <div class="bqm-sous">bénéfice · CA ${eur(a1.ca)} · ${a1.n} commande${a1.n > 1 ? "s" : ""} · ROAS ${a1.pub ? num(a1.roas) : "—"} · seuil ${a1.seuil ? num(a1.seuil) + (a1.estime ? " ?" : "") : "—"}</div>`
+      : `<div class="bqm-gros" style="color:var(--texte)">${eur(a1.ca)}</div>
+      <div class="bqm-sous">${a1.n} commande${a1.n > 1 ? "s" : ""} · pub ${pinB || metaB ? eur(a1.pub) : "pas branchée"} · ROAS ${a1.pub ? num(a1.roas) : "—"}</div>`}
       ${lignes(a1)}
     </div>
     <div class="bqm-mois-tete">Le mois · ${Pm.lib}</div>
     ${lignes(am)}
+    ${COUTS_OFFRES[B.id] ? `<div class="bqm-mois-tete">ROAS BE par offre</div><div class="bqc-leg">le ROAS minimum pour ne pas perdre d'argent sur chaque commande</div>${beTableau(B.id, eur2)}` : ""}
     <div class="bqm-src">${echap(B.nom)} : CA, commandes et frais lus sur Shopify toutes les 5 minutes (payées, hors test) ·
       pub : ${pinB || metaB ? echap(B.pubTf) : "aucun compte pub relié"} · journées de Houston. Abonnements et THB : au global, dans « Toutes les boutiques ».</div>`;
   { const g = grDashBoutique(J, P1.dates, B.id);   // 01/12 : courbes d'évolution (pas de marge : coût fournisseur pas connu)
