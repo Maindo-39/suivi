@@ -589,7 +589,7 @@
 
   <div class="onglets" id="onglets">
     <button data-p="0" class="actif">Compta</button>
-    <button data-p="1">Ads</button>
+    <button data-p="1">Triple Free</button>
     <button data-p="2">Analyse</button>
     <button data-p="3">To-do</button>
     <button data-p="4">Objectif</button>
@@ -605,7 +605,7 @@
   </div>
 
   <nav class="nav" id="nav"><div class="nav-in">
-    <button data-p="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>Ads</button>
+    <button data-p="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>Triple Free</button>
     <button data-p="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.2-5 3.4c0 4.8 10 2.6 10 7.4 0 2.2-2.2 3.4-5 3.4s-5-1.1-5-3"/></svg>Compta</button>
     <button data-p="2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="16" rx="4"/><path d="M8 3v3M16 3v3M3.5 9.5h17"/><path d="M8 13.5h3M8 17h5"/></svg>Tableau</button>
     <button data-p="3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="m8 12 3 3 5-6"/></svg>To-do</button>
@@ -669,7 +669,7 @@
   </section>
 
   <section>
-    <h2>Meta <span>campagnes actives</span></h2>
+    <h2>Campagnes <span>touche une campagne pour voir ses pubs</span></h2>
     <div id="meta"></div>
   </section>
 
@@ -725,7 +725,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v70";
+const VERSION = "v71";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1216,12 +1216,17 @@ function margeDe(v, taux) {
 }
 const signe = n => (n >= 0 ? "+" : "") + eur(n).replace("−", "−");
 
+/* 02/12 (« les campagnes fermées, il faut que je clique pour voir les ads ») : chaque campagne Saint Muse est
+   repliée ; on la touche → ses chiffres et ses pubs. Elles se referment toutes en revenant sur l'onglet. */
+let SM_OUV = {};
 function rendreMeta(a, dates) {
   const par = {};
   for (const d of dates) for (const ad of ((D.ads || {})[d] || [])) {
     const c = ad.camp || "Campagne";
-    par[c] = par[c] || { sp: 0, im: 0, cl: 0, cv: 0, va: 0 };
-    for (const k of ["sp", "im", "cl", "cv", "va"]) par[c][k] += ad[k] || 0;
+    const x = (par[c] ||= { sp: 0, im: 0, cl: 0, cv: 0, va: 0, ads: {} });
+    for (const k of ["sp", "im", "cl", "cv", "va"]) x[k] += ad[k] || 0;
+    const y = (x.ads[(ad.nom || "") + "|" + (ad.set || "")] ||= { nom: ad.nom || "?", set: ad.set || "", sp: 0, im: 0, cl: 0, cv: 0, va: 0 });
+    for (const k of ["sp", "im", "cl", "cv", "va"]) y[k] += ad[k] || 0;
   }
   const liste = Object.entries(par).sort((x, y) => y[1].sp - x[1].sp);
   if (!liste.length) {
@@ -1230,26 +1235,22 @@ function rendreMeta(a, dates) {
   }
   const taux = tauxCouts(dates);
   const tot = liste.reduce((x, [, v]) => x + v.va, 0), ap = agreger(dates);
+  const chipM = g => `<span class="ba-chip ${g.cl === "m-ok" ? "ok" : g.cl === "m-non" ? "non" : "moyen"}">${signe(g.m)}</span>`;
   $("#meta").innerHTML = `<div class="note-ads"><b>Marge estimée</b> = ventes attribuées par Triple Whale − pub − produits et frais (${pct(taux)} du CA sur la période). ${ap.ca > tot ? `${eur(ap.ca - tot)} de ventes ne sont attribuées à aucune campagne.` : ""}</div>`
-    + liste.map(([nom, v]) => { const g = margeDe(v, taux); return `
-    <div class="camp-bloc">
-      <div class="camp-tete">
-        <div class="nom">${echap(nom)}</div>
-        <div class="sp">${eur2(v.sp)}</div>
-      </div>
-      <div class="marge-l"><div class="m ${g.cl}">${signe(g.m)}</div>
-        <div class="p ${g.cl}">marge estimée ${v.va ? pct(g.p) : "—"} · ${Math.round(v.cv)} vente${v.cv >= 2 ? "s" : ""}</div></div>
-      <div class="grille2">
-        <div class="kpi"><div class="lib">ROAS attribué</div>
-          <div class="val">${v.sp ? num(v.va / v.sp) : "—"}</div></div>
-        <div class="kpi"><div class="lib">CPA</div>
-          <div class="val">${v.cv ? eur2(v.sp / v.cv) : "—"}</div></div>
-        <div class="kpi"><div class="lib">CPC</div>
-          <div class="val">${v.cl ? eur2(v.sp / v.cl) : "—"}</div></div>
-        <div class="kpi"><div class="lib">CPM</div>
-          <div class="val">${v.im ? eur2(v.sp / v.im * 1000) : "—"}</div></div>
-      </div>
-    </div>`; }).join("");
+    + liste.map(([nom, v]) => { const g = margeDe(v, taux);
+      const ads = Object.values(v.ads).filter(y => y.sp || y.cv).sort((p, q) => q.sp - p.sp);
+      return `<details class="ba-c" data-smk="${echap(nom)}" ${SM_OUV[nom] ? "open" : ""}>
+      <summary><div class="t"><b>${echap(nom)}</b><small>${eur2(v.sp)} · ${Math.round(v.cv)} vente${v.cv >= 2 ? "s" : ""} · ROAS ${v.sp ? num(v.va / v.sp) : "—"}</small></div>${chipM(g)}<span class="fl">›</span></summary>
+      <div class="ba-ad"><div class="ba-g">
+        <div><small>Marge</small><b>${v.va ? pct(g.p) : "—"}</b></div><div><small>CPA</small><b>${v.cv ? eur2(v.sp / v.cv) : "—"}</b></div>
+        <div><small>CPC</small><b>${v.cl ? eur2(v.sp / v.cl) : "—"}</b></div><div><small>CPM</small><b>${v.im ? eur2(v.sp / v.im * 1000) : "—"}</b></div></div></div>
+      ${ads.map(y => { const gy = margeDe(y, taux); return `<div class="ba-ad"><div class="h"><b>${echap(y.nom)}</b>${chipM(gy)}</div>
+        <small style="color:var(--tres-doux);font-size:11.5px">${echap(y.set)}</small>
+        <div class="ba-g"><div><small>Dépense</small><b>${eur2(y.sp)}</b></div><div><small>Ventes</small><b>${Math.round(y.cv)}</b></div>
+          <div><small>ROAS</small><b>${y.sp ? num(y.va / y.sp) : "—"}</b></div><div><small>CPA</small><b>${y.cv ? eur2(y.sp / y.cv) : "—"}</b></div></div></div>`; }).join("")
+        || `<div class="ba-ad"><small>Aucune pub n'a dépensé sur la période.</small></div>`}
+    </details>`; }).join("");
+  $("#meta").querySelectorAll("details[data-smk]").forEach(d => d.ontoggle = () => { SM_OUV[d.dataset.smk] = d.open; });
 }
 
 function rendreAds(dates) {
@@ -1742,6 +1743,107 @@ function tfVentesHtml(R, prem, money, apercu) {
       <span class="tfv-d">${x ? pub(x) : ""}${src}</span></div>`;
   };
   return `<div class="tfv"><div class="tfv-t">D'où viennent les ventes <span>${V.length} vente${V.length > 1 ? "s" : ""} · ${prem ? "premier" : "dernier"} clic</span></div>${V.map(lig).join("")}</div>`;
+}
+/* ═══ 02/12 (« Triple Free regroupe tout, pour toutes les boutiques ») : les pubs d'une boutique Triple Free
+   (Amysiaa…) au MÊME format que celles de Saint Muse (Triple Whale) — une ligne par pub et par jour :
+   dépense, impressions, clics, vues 3 s (hook), ventes et CA au DERNIER CLIC (le calcul Triple Free, jour par jour).
+   Sert au Top créas, au Hook, au Feedback loop, au Winning, au Graveyard et aux Lancements. ═══ */
+let _tfAdsCache = { cle: "", v: {} };
+function tfAdsBoutique(bid, T) {
+  T = T || (typeof D2 !== "undefined" && D2 && D2.triplefree) || (D && D.triplefree); if (!T) return null;
+  const cle = (T.maj || "") + "|" + ((T.pub || {})[bid] || []).length + "|" + ((T.cmd || {})[bid] || []).length;
+  if (_tfAdsCache.cle !== cle) _tfAdsCache = { cle, v: {} };
+  if (_tfAdsCache.v[bid]) return _tfAdsCache.v[bid];
+  const cat = (T.cat || {})[bid] || {};
+  const v3 = {}; for (const r of ((T.v3 || {})[bid] || [])) { const [c, d, ad, n] = r; v3[c + "|" + d + "|" + ad] = (v3[c + "|" + d + "|" + ad] || 0) + (n || 0); }
+  const ds = new Set(); for (const r of ((T.pub || {})[bid] || [])) ds.add(r[1]); for (const r of ((T.cmd || {})[bid] || [])) ds.add(r[0]);
+  const jours = {}, vie = {};
+  for (const d of [...ds].sort()) {
+    const R = tfCalcul(bid, [d], "tous", T); if (!R) continue;
+    for (const c of R.camps) for (const x of c.lignes) {
+      if (!(x.sp || x.im || x.cl || x.v)) continue;
+      const C = cat[x.canal] || {}, a = x.ad ? (C.ads || {})[x.ad] : null, g = a ? (C.grps || {})[a.g] : null;
+      const cp = x.campId ? (C.camps || {})[x.campId] : null;
+      const r = { d, canal: x.canal, ad: x.ad || "", camp: c.nom, set: g ? g.n : "", nom: x.nom,
+        sp: x.sp, im: x.im, cl: x.cl, v3: x.ad ? (v3[x.canal + "|" + d + "|" + x.ad] || 0) : 0, cv: x.v, va: x.ca,
+        stc: cp ? (cp.ss || cp.st || "") : "", sts: a ? (a.ss || a.st || "") : "" };
+      (jours[d] ||= []).push(r);
+      const k = r.canal + "|" + (r.ad || r.camp + "|" + r.nom);
+      const z = (vie[k] ||= { k, canal: r.canal, ad: r.ad, camp: r.camp, aset: r.set, nom: r.nom, stc: r.stc, sts: r.sts,
+        sp: 0, im: 0, cl: 0, v3: 0, cv: 0, va: 0, deb: "", der: "" });
+      z.sp += r.sp; z.im += r.im; z.cl += r.cl; z.v3 += r.v3; z.cv += r.cv; z.va += r.va;
+      if (r.sp > 0) { if (!z.deb || d < z.deb) z.deb = d; if (d > z.der) z.der = d; }
+    }
+  }
+  return (_tfAdsCache.v[bid] = { jours, vie: Object.values(vie) });
+}
+/* 02/12 : le Feedback loop (formation Evolve) pour une boutique Triple Free — la MÊME règle que le Mac
+   pour Saint Muse (sync_mamba.py, src_fb_ads), recopiée : semaine-vérité, part du spend de la campagne,
+   hausse du budget de la campagne, ROAS contre la campagne, re-labellisation semaines 2-3, garde-fou vie. */
+const FB_SEUIL_PART = 0.30, FB_SEUIL_HAUSSE = 0.10, FB_SEM_MAX = 3;
+function fbEvolve(jours, auj) {
+  const ads = {}, csp = {}, cva = {};
+  for (const d in jours) for (const l of jours[d]) {
+    if (!(l.sp > 0) && !(l.va > 0)) continue;
+    const k = l.camp + "|" + l.set + "|" + l.nom;
+    const a = (ads[k] ||= { camp: l.camp, set: l.set, nom: l.nom, ad: l.ad, canal: l.canal, jours: {}, sp: 0, im: 0, cl: 0, v3: 0, va: 0, cv: 0 });
+    const j = (a.jours[d] ||= [0, 0]); j[0] += l.sp || 0; j[1] += l.va || 0;
+    a.sp += l.sp || 0; a.im += l.im || 0; a.cl += l.cl || 0; a.v3 += l.v3 || 0; a.va += l.va || 0; a.cv += l.cv || 0;
+    (csp[l.camp] ||= {})[d] = (csp[l.camp][d] || 0) + (l.sp || 0);
+    (cva[l.camp] ||= {})[d] = (cva[l.camp][d] || 0) + (l.va || 0);
+  }
+  const plage = (deb, i0, i1) => { const o = []; for (let i = i0; i <= i1; i++) o.push(plusJours(deb, i)); return o; };
+  const somme = (t, js) => js.reduce((s, j) => s + ((t || {})[j] || 0), 0);
+  const pc = x => String(Math.round(x * 100)).replace("-", "−") + " %", nb = x => x.toFixed(2).replace(".", ",");
+  const ecart = (a, b) => Math.round((Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 864e5);
+  const out = [];
+  for (const a of Object.values(ads)) {
+    if (a.sp < 5) continue;
+    const jsp = Object.keys(a.jours).filter(j => a.jours[j][0] > 0).sort(); if (!jsp.length) continue;
+    const deb = jsp[0], der = jsp[jsp.length - 1], age = ecart(auj, deb);
+    const cs = csp[a.camp] || {}, cv = cva[a.camp] || {};
+    const hook = a.im >= 500 && a.v3 ? a.v3 / a.im : null, roasVie = a.sp ? a.va / a.sp : 0;
+    const type = a.v3 > 0 ? "Video" : "Static";
+    const sem = []; let cPrec = somme(cs, plage(deb, -7, -1));
+    for (let w = 0; w < FB_SEM_MAX; w++) {
+      if (w > 0 && age < 7 * w) break;
+      const js = plage(deb, 7 * w, 7 * w + 6);
+      const adSp = js.reduce((s, j) => s + ((a.jours[j] || [0, 0])[0]), 0), adVa = js.reduce((s, j) => s + ((a.jours[j] || [0, 0])[1]), 0);
+      const cSp = somme(cs, js), cVa = somme(cv, js), finie = age >= 7 * (w + 1);
+      sem.push({ n: w + 1, finie, part: cSp ? adSp / cSp : 0, roas: adSp ? adVa / adSp : 0, croas: cSp ? cVa / cSp : 0,
+        hausse: cPrec > 0 && finie ? (cSp / 7) / (cPrec / 7) - 1 : null });
+      cPrec = cSp;
+    }
+    const s1 = sem[0] || { part: 0, roas: 0, croas: 0, hausse: null };
+    const jv = Object.keys(cs).filter(j => j >= deb), cSpV = somme(cs, jv), cVaV = somme(cv, jv), croasVie = cSpV ? cVaV / cSpV : 0;
+    const tardif = s => s.n === 1 ? "" : " Label posé en semaine " + s.n + " — le doc Evolve le permet : le label d'une ad peut changer quand l'algorithme la prend en main après la semaine 1.";
+    let label, comment;
+    if (age < 7) { label = "Semaine 1 en cours";
+      comment = "D'après la data : lancée le " + deb.slice(8, 10) + "/" + deb.slice(5, 7) + ", $" + Math.round(a.sp) + " dépensés, la semaine-vérité (7 premiers jours, règle Evolve) n'est pas finie — on laisse tester."; }
+    else {
+      const wB = sem.find(s => s.part >= FB_SEUIL_PART && s.hausse !== null && s.hausse >= FB_SEUIL_HAUSSE);
+      const wS = sem.find(s => s.part >= FB_SEUIL_PART);
+      const wK = sem.find(s => s.croas > 0 && s.roas >= s.croas && (s.part > 0 || s.roas > 0));
+      if (wB) { label = "Breakthrough";
+        comment = "D'après la data : " + pc(wB.part) + " du spend de la campagne en semaine " + wB.n + " et le budget de la campagne a monté (" + pc(wB.hausse || 0) + " semaine sur semaine). Hypothèse : l'angle élargit vraiment l'audience — décliner agressivement (itérations), sans toucher la campagne qui tourne." + tardif(wB); }
+      else if (wS) { label = "Spend Winner";
+        const why = hook !== null && hook >= 0.30 ? "le hook accroche (" + pc(hook) + ") mais la conversion ne suit pas — hypothèse : décalage entre la promesse de l'ad et la page, ou offre pas assez crue. À vérifier côté page/offre avant de juger la créa."
+          : hook !== null ? "hook " + pc(hook) + " (sous les 30 % solides) — hypothèse : Meta la pousse mais l'accroche s'essouffle ; itérer le hook en gardant le corps."
+          : "statique : hypothèse côté promesse/offre (pas de hook à lire) — comparer le message de l'image à la page.";
+        comment = "D'après la data : Meta la nourrit (" + pc(wS.part) + " du spend campagne en semaine " + wS.n + ") sans faire monter le budget. ROAS semaine " + wS.n + " : " + nb(wS.roas) + " contre " + nb(wS.croas) + " pour la campagne. Hypothèse Evolve (KPI issue) : " + why + tardif(wS); }
+      else if (wK) { label = "KPI Winner";
+        const why = hook !== null && hook < 0.25 ? " Hook " + pc(hook) + " : hypothèse — pas assez scroll-stopper pour que Meta la serve ; refaire le hook, garder le corps."
+          : hook !== null ? " Hook " + pc(hook) + " correct : hypothèse — angle ou visuel trop étroit pour l'audience que Meta vise ; élargir l'angle." : "";
+        comment = "D'après la data : ROAS semaine " + wK.n + " " + nb(wK.roas) + " ≥ campagne (" + nb(wK.croas) + "), mais seulement " + pc(wK.part) + " du spend. Hypothèse Evolve (spend issue) : Meta ne la pousse pas." + why + tardif(wK); }
+      else if (a.cv > 0 && a.sp >= 25 && croasVie > 0 && roasVie >= croasVie) { label = "KPI Winner";
+        comment = "D'après la data : semaine 1 vide (" + pc(s1.part) + " du spend, ROAS " + nb(s1.roas) + "), mais sur toute sa vie l'ad est au niveau de sa campagne ou au-dessus : ROAS vie " + nb(roasVie) + " contre " + nb(croasVie) + " pour la campagne, " + a.cv + " vente" + (a.cv > 1 ? "s" : "") + ". Re-labellisée KPI Winner (règle Evolve). Hypothèse (spend issue) : Meta ne la pousse pas — à décliner plutôt qu'à couper."; }
+      else { label = "Loser";
+        comment = "D'après la data : " + pc(s1.part) + " du spend campagne en semaine 1 (ROAS " + nb(s1.roas) + " sous la campagne " + nb(s1.croas) + "), et rien de mieux en semaines 2-3 ni sur la vie (ROAS vie " + nb(roasVie) + " contre " + nb(croasVie) + " pour la campagne). Hypothèse : l'angle ne prend pas — à couper selon la règle de la semaine, et réallouer aux gagnantes."; }
+    }
+    out.push({ camp: a.camp, set: a.set, nom: a.nom, ad: a.ad, canal: a.canal, type, deb, der, sp: a.sp, va: a.va, cv: a.cv,
+      roas: a.sp ? roasVie : null, hook, label, comment });
+  }
+  return out.sort((x, y) => y.sp - x.sp);
 }
 function tfvStyle() {
   if (document.getElementById("tfv-style")) return;
@@ -3219,7 +3321,7 @@ async function GR_HEURES_CHARGER(bid, d) {
 }
 function rendreAdsPer() {
   const w = $("#ads-per"); if (!w || !D) return;
-  w.innerHTML = `<div class="ads-per-lib">Ads <span>· ${echap(perLib(ADP))}</span></div>${perBarre(ADP)}`;
+  w.innerHTML = `<div class="ads-per-lib">Triple Free <span>· ${echap(perLib(ADP))}</span></div>${perBarre(ADP)}`;
   perBrancher(w, ADP, rendre);
 }
 function rendreCaisseM() { caisseRendre($("#cs-wrap"), rendreCaisseM); }
@@ -3946,7 +4048,7 @@ function organiserPages() {
   // en mode All, Ads et Analyse restent des chiffres Saint Muse : on le dit, rien de mélangé
   [pa, $("#page-analyse")].forEach(p => { if (p && !p.querySelector(".note-all")) {
     const n = document.createElement("div"); n.className = "note-all";
-    n.textContent = "Ces chiffres = Saint Muse seulement. La boutique choisie en haut : écrans Compta, Ads et Caisse.";
+    n.textContent = "Ces chiffres = Saint Muse seulement. La boutique choisie en haut : écrans Compta, Triple Free et Caisse.";
     p.prepend(n); } });
   const btns = $("#nav").querySelectorAll("button");
   btns.forEach(b => b.onclick = () => { allerPage(+b.dataset.p); window.scrollTo({ top: 0 }); });
@@ -3964,7 +4066,7 @@ function organiserPages() {
       window._arrivee = null;
       if (!D || ici !== a) return;
       if (a === 6) { csRemettreAujourdhui(); rendreCaisseM(); }
-      if (a === 0) { ADP = perNouveau(); BA.ps = perNouveau(); rendreAdsPer(); rendre(); }
+      if (a === 0) { ADP = perNouveau(); BA.ps = perNouveau(); BA.ouv = {}; SM_OUV = {}; rendreAdsPer(); rendre(); }   // 02/12 : + tout replié
     }, 220);
     const bout = document.body.classList.contains("mode-bout");
     // 30/11 : en mode boutique, Ads a son propre choix de période (sur la section) → pas la barre du haut
