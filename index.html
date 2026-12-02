@@ -298,6 +298,14 @@
             background-image:linear-gradient(45deg,transparent 50%,var(--accent) 50%),linear-gradient(135deg,var(--accent) 50%,transparent 50%);
             background-position:calc(100% - 17px) 55%,calc(100% - 12px) 55%;background-size:5px 5px;background-repeat:no-repeat}
   .tete-d{display:flex;align-items:center;gap:8px}
+  /* 02/12 : les 3 horloges de Rise (Bangkok / Paris / Houston), sous l'en-tête, sur toutes les pages */
+  .horloges-m{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:-6px 0 16px;padding:8px 6px;
+              background:var(--carte);border:1px solid var(--bord);border-radius:16px}
+  .horloges-m .bh{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+  .horloges-m .v{font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--doux)}
+  .horloges-m .t{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.3px;color:var(--texte);white-space:nowrap}
+  .horloges-m .t small{font-size:11px;color:var(--tres-doux);font-weight:600}
+  .horloges-m .ici .v{color:var(--accent)}
   .semaine{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin-bottom:18px}
   .semaine button{background:var(--carte);border:1px solid var(--bord);border-radius:15px;padding:8px 0 9px;
                   color:var(--texte);font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:2px;
@@ -574,6 +582,7 @@
       <button class="icone" id="btn-refresh" title="Rafraîchir">&#8635;</button>
     </div>
   </header>
+  <div class="horloges-m" id="horloges-m"></div>
 
   <div class="semaine" id="semaine"></div>
   <div class="periodes" id="periodes"></div>
@@ -716,7 +725,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v69";
+const VERSION = "v70";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -3887,6 +3896,24 @@ document.addEventListener("visibilitychange", () => {
     if (j && m) entrer(j, m, true);
   }
 });
+
+// 02/12 : les 3 horloges, comme sur Rise Studio (Bangkok = ici, en orange), à la seconde
+const VILLES = [
+  { nom: "Bangkok", tz: "Asia/Bangkok", ici: true },
+  { nom: "Paris",   tz: "Europe/Paris" },
+  { nom: "Houston", tz: "America/Chicago" },
+];
+function rendreHorlogesM() {
+  const el = document.getElementById("horloges-m"); if (!el) return;
+  const now = new Date();
+  el.innerHTML = VILLES.map(v => {
+    const h = now.toLocaleTimeString("fr-FR", { timeZone: v.tz, hour: "2-digit", minute: "2-digit" });
+    const sec = now.toLocaleTimeString("fr-FR", { timeZone: v.tz, second: "2-digit" });
+    return `<div class="bh ${v.ici ? "ici" : ""}"><span class="v">${v.nom}</span><span class="t">${h}<small>:${String(sec).padStart(2, "0")}</small></span></div>`;
+  }).join("");
+}
+rendreHorlogesM();
+setInterval(() => { if (document.visibilityState === "visible") rendreHorlogesM(); }, 1000);
 
 // Rafraîchit tout seul chaque minute tant que l'app est ouverte et visible :
 // la pastille reste le reflet en direct de l'état du robot, et les chiffres suivent.
