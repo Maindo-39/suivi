@@ -110,6 +110,7 @@
   .flash.mauvais{border-color:var(--rouge-bord);color:var(--rouge)}
 
   .periodes{display:flex;gap:7px;margin-bottom:18px}
+  .periodes .per-barre{flex:1;margin:0}.periodes .per-nav{flex:1 1 auto}.periodes .per-nav .per-cal{flex:1}.periodes .per-fl{flex:0 0 34px}   /* 02/12 */
   .onglets{display:flex;gap:6px;margin-bottom:14px}
   .onglets button{flex:1;padding:9px;border:1px solid var(--bord);background:var(--carte);
                   color:var(--doux);border-radius:10px;font-size:14px;font-weight:600}
@@ -715,7 +716,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v68";
+const VERSION = "v69";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -763,6 +764,9 @@ const PERIODES = [
   { l: "Auj.", j: 1 }, { l: "3 j", j: 3 }, { l: "7 j", j: 7 },
   { l: "14 j", j: 14 }, { l: "1 mois", j: 30 }
 ];
+// 02/12 (« chaque fois qu'il y a une date ») : la Compta garde Auj. … 1 mois et gagne ‹ 📅 › (hier, avant-hier, choisir)
+const PER_COMPTA_BT = PERIODES.map(p => [p.j, p.l]);
+let PC = { per: 1, a: null, b: null, bt: PER_COMPTA_BT };
 
 /* Série de dates CONTINUE, jusqu'à aujourd'hui heure de Houston.
    Un jour sans vente reste un jour : sans ça, « aujourd'hui » désignerait
@@ -874,9 +878,9 @@ function classe(a) {
 }
 
 function rendre() {
-  const dates = fenetre(PERIODE);
+  const dates = perDates(PC);
   const a = agreger(dates);
-  const p = agreger(fenetre(PERIODE, 1));
+  const p = agreger(perAvant(PC));   // la période juste avant, même longueur
   // la page Ads suit SON calendrier (un jour, ou une période début → fin) ; Compta jamais
   // 30/11 : la page Ads suit SES boutons (Aujourd'hui / 3 jours / 7 jours / 📅 dates en pop-up) — plus de
   // gros calendrier toujours affiché ni la barre de périodes du haut (« pas un calendrier balèze »)
@@ -2114,7 +2118,8 @@ function perBarre(st) {
   const lib = !cal ? `<span class="lg">Choisir les dates</span><span class="ct">Dates</span>`
     : unJour ? (jour === hierD ? "Hier · " : auj && jour === plusJours(auj, -2) ? "Avant-hier · " : "") + perJJMM(jour) : perJJMM(st.a) + " → " + perJJMM(st.b);
   const av = ds.length && t.length && ds[0] > t[0], ap = ds.length && ds[ds.length - 1] < auj;
-  return `<div class="per-barre">${PER_BOUTONS.map(([v, l]) => `<button data-perb="${v}" class="${st.per === v ? "actif" : ""}">${l}</button>`).join("")}
+  // 02/12 (« chaque fois qu'il y a une date ») : une page peut garder SES boutons (Auj., 14 j, 1 mois…) via st.bt
+  return `<div class="per-barre">${(st.bt || PER_BOUTONS).map(([v, l]) => `<button data-perb="${v}" class="${st.per === v ? "actif" : ""}">${l}</button>`).join("")}
     <span class="per-nav"><button class="per-fl" data-perf="-1" ${av ? "" : "disabled"} title="${unJour || st.per === 1 ? "Le jour d'avant" : "La période d'avant"}" aria-label="Avant">‹</button><button data-perb="cal" class="per-cal ${cal ? "actif" : ""}" title="Choisir un jour ou une période">📅 ${lib}</button><button class="per-fl" data-perf="1" ${ap ? "" : "disabled"} title="${unJour ? "Le jour d'après" : "La période d'après"}" aria-label="Après">›</button></span></div>`;
 }
 /* recule (sens −1) ou avance (+1) la sélection d'autant de jours qu'elle en compte : un jour → le jour d'avant,
@@ -2127,10 +2132,16 @@ function perDecaler(st, sens) {
   if (b > auj) { b = auj; a = plusJours(auj, -(n - 1)); }
   if (a < deb) { a = deb; b = plusJours(deb, n - 1); if (b > auj) b = auj; }
   if (a === d0 && b === d1) return false;
-  if (b === auj && PER_BOUTONS.some(([v]) => v === n)) { st.per = n; st.a = st.b = null; }
+  if (b === auj && (st.bt || PER_BOUTONS).some(([v]) => v === n)) { st.per = n; st.a = st.b = null; }
   else if (n === 1 && a === plusJours(auj, -1)) { st.per = "hier"; st.a = st.b = null; }
   else { st.per = "cal"; st.a = a; st.b = b; }
   return true;
+}
+/* 02/12 : la période juste avant, de même longueur (pour comparer : hier ↔ avant-hier, 7 j ↔ les 7 d'avant) */
+function perAvant(st) {
+  const ds = perDates(st); if (!ds.length) return [];
+  const a = plusJours(ds[0], -ds.length), b = plusJours(ds[0], -1);
+  return toutesLesDates().filter(d => d >= a && d <= b);
 }
 function perBrancher(racine, st, refaire) {
   if (!racine) return;
@@ -3682,11 +3693,8 @@ function rendreMaj() {
 }
 
 function construirePeriodes() {
-  $("#periodes").innerHTML = PERIODES.map(p =>
-    `<button data-j="${p.j}" class="${p.j === PERIODE ? "actif" : ""}">${p.l}</button>`).join("");
-  $("#periodes").querySelectorAll("button").forEach(b => {
-    b.onclick = () => { PERIODE = +b.dataset.j; SEL_ADS = null; SEL_ADS_B = null; construirePeriodes(); rendre(); };
-  });
+  $("#periodes").innerHTML = perBarre(PC);
+  perBrancher($("#periodes"), PC, () => { SEL_ADS = null; SEL_ADS_B = null; construirePeriodes(); rendre(); });
 }
 
 document.querySelectorAll(".cal-prec").forEach(b => b.onclick = () => {
@@ -3709,7 +3717,7 @@ async function entrer(jeton, mdp, silencieux) {
     localStorage.setItem("m", mdp);
     $("#connexion").classList.add("cache");
     $("#tableau").classList.remove("cache");
-    if (OUVERTURE) { PERIODE = 1; SEL_ADS = null; SEL_ADS_B = null; csRemettreAujourdhui(); ADP = perNouveau(); BA.ps = perNouveau(); }   // Compta et Ads s'ouvrent sur aujourd'hui
+    if (OUVERTURE) { PERIODE = 1; PC = { per: 1, a: null, b: null, bt: PER_COMPTA_BT }; SEL_ADS = null; SEL_ADS_B = null; csRemettreAujourdhui(); ADP = perNouveau(); BA.ps = perNouveau(); }   // Compta et Ads s'ouvrent sur aujourd'hui
     SEL_A = null; SEL_B = null; CAL_AN = null; CAL_MOIS = null;
     construirePeriodes(); rendreMaj(); rendre();
     if (OUVERTURE && window.ouvrirTodo) { OUVERTURE = false; ouvrirTodo(); }   // v43 : l'app s'ouvre sur le Tableau de bord (page 2)
