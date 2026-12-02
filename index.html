@@ -715,7 +715,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v67";
+const VERSION = "v68";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1811,6 +1811,20 @@ function caisseCalcul(C, dates) {
 let CS = { b: "amysiaa", ym: null, a: null, f: null, ouv: {} };
 // 30/11 : à CHAQUE arrivée dans l'onglet → aujourd'hui, et les paiements repliés (il clique et choisit)
 function csRemettreAujourdhui() { CS.a = CS.f = CS.ym = null; CS.ouv = {}; }
+/* 02/12 (retour propriétaire : « pour la caisse je veux voir les dates, la caisse d'hier, d'avant-hier… ») :
+   la MÊME barre de dates que Triple Free et les Ads (Aujourd'hui / 3 jours / 7 jours / ‹ 📅 ›), collée en haut.
+   Elle lit et écrit CS.a / CS.f : le calendrier de la page reste là et suit. */
+function csVersPer() {
+  const auj = bqAujourdhui(), a = CS.a || auj, f = CS.f || a;
+  if (a === f && a === auj) return { per: 1, a: null, b: null };
+  if (a === f && a === plusJours(auj, -1)) return { per: "hier", a: null, b: null };
+  if (f === auj) for (const [v] of PER_BOUTONS) if (v > 1 && plusJours(auj, -(v - 1)) === a) return { per: v, a: null, b: null };
+  return { per: "cal", a, b: f === a ? null : f };
+}
+function csDepuisPer(st) {
+  const ds = perDates(st); if (!ds.length) return;
+  CS.a = ds[0]; CS.f = ds[ds.length - 1]; CS.ym = CS.f.slice(0, 7);
+}
 function csStyle() {
   if (document.getElementById("cs-style")) return;
   const st = document.createElement("style"); st.id = "cs-style";
@@ -1823,6 +1837,10 @@ function csStyle() {
   .cs-lib button,.cs-mois button{border:1px solid var(--bord);background:none;color:var(--texte);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}
   .cs-gros{font-size:38px;font-weight:800;letter-spacing:-.02em;margin:6px 0 2px;color:var(--texte)}
   .cs-sous{font-size:13px;color:var(--doux);line-height:1.5}
+  .cs-dates{position:sticky;top:var(--cs-haut,0px);z-index:25;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 14px;
+    border-radius:18px;background:var(--nav-fond);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--bord);box-shadow:0 8px 24px rgba(0,0,0,.06)}
+  .cs-dates .per-barre{margin:0}.cs-dates-lib{margin-left:auto;font-size:14px;white-space:nowrap}
+  .cs-cmp{font-size:13px;color:var(--doux);margin-top:6px;line-height:1.5}.cs-cmp b{color:var(--texte)}
   .cs-cpt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}
   .cs-cpt span{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--doux);padding:8px 10px;border-radius:12px;background:var(--fond);border:1px solid var(--bord);min-width:0}
   .cs-cpt b{font-size:16px;color:var(--texte)}
@@ -1969,6 +1987,14 @@ function caisseRendre(w, refaire) {
   }
   if (coupe) svg += `<polyline points="0,${(H * .26).toFixed(1)} 74,${(H * .26).toFixed(1)}" stroke="var(--carte)" stroke-width="5" vector-effect="non-scaling-stroke" fill="none"/>`;
   const libAv = nP === 1 ? (avDeb === plusJours(auj, -1) ? "hier" : "la veille") : `les ${nP} jours d'avant`;
+  // 02/12 : la barre de dates en haut + l'encaissé comparé à la période d'avant (même durée)
+  const ps = csVersPer();
+  const libBarre = ps.per === "cal" || ps.per === "hier" ? "" : un ? "Aujourd'hui · " + perJJMM(deb) : perJJMM(deb) + " → " + perJJMM(fin);
+  const barre = `<div class="cs-dates">${perBarre(ps)}${libBarre ? `<b class="cs-dates-lib">${echap(libBarre)}</b>` : ""}</div>`;
+  const premJ = (C.p || []).reduce((m, r) => r[1] && (!m || csJour(r[1]) < m) ? csJour(r[1]) : m, "");
+  const avLib = (nP === 1 ? "à " : "aux ") + (nP === 1 ? libAv : nP + " jours d'avant") + " (" + (nP === 1 ? perJJMM(avDeb) : perJJMM(avDeb) + " → " + perJJMM(avFin)) + ")";
+  const cmpL = !premJ || avFin < premJ ? `<div class="cs-cmp">Comparé ${avLib} : la caisse n'existait pas encore (1er paiement le ${perJJMM(premJ || deb)}).</div>`
+    : `<div class="cs-cmp">Comparé ${avLib} : <b>${csUsd(Rp.ca)}</b> · ${Rp.n} paiement${Rp.n > 1 ? "s" : ""} réussi${Rp.n > 1 ? "s" : ""} ${ev(R.ca, Rp.ca)}</div>`;
   const entonnoir = `<div class="cs-carte cs-ent">
       <div class="cs-ent-tete"><div class="cs-titre">Taux de conversion <span>${echap(nomJ)} · visites → payé</span></div>
         ${!(un && deb === auj) ? `<div class="cs-lib"><button data-csj0="1">↺ aujourd'hui</button></div>` : ""}</div>
@@ -2012,12 +2038,14 @@ function caisseRendre(w, refaire) {
         dans « Parti sans payer ». L'API Slash ne donne ni la carte ni la raison d'un refus.</div></div>`;
   const majL = C.maj ? new Date(C.maj).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Chicago" }) : "—";
   w.innerHTML = `<div class="cs">
+      ${barre}
       ${entonnoir}
       <div class="cs-haut">
         <div class="cs-carte">
           <div class="cs-lib"><span>${echap(nomJ)} · ${echap(C.nom || "")} · encaissé</span></div>
           <div class="cs-gros">${csUsd(R.ca)}</div>
           <div class="cs-sous">${R.n} paiement${R.n > 1 ? "s" : ""} réussi${R.n > 1 ? "s" : ""}${R.n ? " · panier " + csUsd(R.ca / R.n) : ""}<br>${shopL}</div>
+          ${cmpL}
           <div class="cs-cpt">
             <span><i class="ic ok">✓</i><b>${R.reussis.length}</b> a payé</span>
             <span><i class="ic non">✕</i><b>${R.refuses.length}</b> refusé${R.refuses.length > 1 ? "s" : ""}</span>
@@ -2053,6 +2081,9 @@ function caisseRendre(w, refaire) {
     refaire();
   });
   const j0 = w.querySelector("[data-csj0]"); if (j0) j0.onclick = () => { csRemettreAujourdhui(); refaire(); };
+  perBrancher(w.querySelector(".cs-dates"), ps, () => { csDepuisPer(ps); refaire(); });
+  const bt = document.getElementById("barre-top");   // Rise : la barre colle sous le bandeau du haut ; téléphone : tout en haut
+  w.style.setProperty("--cs-haut", (bt ? bt.offsetHeight : 0) + "px");
   w.querySelectorAll("[data-csd]").forEach(d => d.addEventListener("toggle", () => { CS.ouv[d.dataset.csd] = d.open; }));
 }
 /* ═══ Le CHOIX DE PÉRIODE des Ads (30/11) — web ET mobile, toutes les boutiques (Saint Muse, Amysiaa…).
@@ -2081,7 +2112,7 @@ function perBarre(st) {
   const jour = st.per === "hier" ? hierD : st.a;
   const cal = st.per === "hier" || (st.per === "cal" && st.a);
   const lib = !cal ? `<span class="lg">Choisir les dates</span><span class="ct">Dates</span>`
-    : unJour ? (jour === hierD ? "Hier · " : "") + perJJMM(jour) : perJJMM(st.a) + " → " + perJJMM(st.b);
+    : unJour ? (jour === hierD ? "Hier · " : auj && jour === plusJours(auj, -2) ? "Avant-hier · " : "") + perJJMM(jour) : perJJMM(st.a) + " → " + perJJMM(st.b);
   const av = ds.length && t.length && ds[0] > t[0], ap = ds.length && ds[ds.length - 1] < auj;
   return `<div class="per-barre">${PER_BOUTONS.map(([v, l]) => `<button data-perb="${v}" class="${st.per === v ? "actif" : ""}">${l}</button>`).join("")}
     <span class="per-nav"><button class="per-fl" data-perf="-1" ${av ? "" : "disabled"} title="${unJour || st.per === 1 ? "Le jour d'avant" : "La période d'avant"}" aria-label="Avant">‹</button><button data-perb="cal" class="per-cal ${cal ? "actif" : ""}" title="Choisir un jour ou une période">📅 ${lib}</button><button class="per-fl" data-perf="1" ${ap ? "" : "disabled"} title="${unJour ? "Le jour d'après" : "La période d'après"}" aria-label="Après">›</button></span></div>`;
