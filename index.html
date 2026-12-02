@@ -725,7 +725,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v71";
+const VERSION = "v72";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -2496,6 +2496,13 @@ function grCmdHeures(bid, d) {
 }
 // banc d'essai seulement : des heures FACTICES tirées de la pub du jour (rien de réel, rien sur le réseau)
 function grHeuresFactices(bid, d) {
+  if (bid === "saintmuse") {   // 02/12 : Saint Muse — la dépense et les commandes du jour réparties sur les heures (banc seulement)
+    const sp = ((D || {}).spend || {})[d] || 0, jj = ((D || {}).jours || {})[d] || {}, n = jj.n || 0, ca = jj.ca || 0;
+    const prof = [2, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 6, 7, 6, 6, 6, 6, 7, 8, 8, 7, 6, 5, 3], tot = prof.reduce((a, b) => a + b, 0);
+    const fin = d === bqAujourdhui() ? grHeureMaintenant() : 23; let reste = n;
+    return prof.slice(0, fin + 1).map((p, h) => { const s = Math.round(sp * p / tot * 100) / 100, k = h % 3 === 2 && reste > 0 ? 1 : 0; reste -= k;
+      return [h, s, Math.round(s * 7), Math.round(s * 0.35), k, n ? Math.round(ca / n * k * 100) / 100 : 0]; });
+  }
   const j = ((((D || {}).boutiques || {}).jours || {})[bid] || {})[d] || {}, sp = (j.meta || 0) + (j.pin || 0);
   const prof = [2, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 6, 7, 6, 6, 6, 6, 7, 8, 8, 7, 6, 5, 3], tot = prof.reduce((a, b) => a + b, 0);
   const fin = d === bqAujourdhui() ? grHeureMaintenant() : 23;
