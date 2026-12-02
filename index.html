@@ -725,7 +725,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v72";
+const VERSION = "v73";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1228,13 +1228,17 @@ function rendreMeta(a, dates) {
     const y = (x.ads[(ad.nom || "") + "|" + (ad.set || "")] ||= { nom: ad.nom || "?", set: ad.set || "", sp: 0, im: 0, cl: 0, cv: 0, va: 0 });
     for (const k of ["sp", "im", "cl", "cv", "va"]) y[k] += ad[k] || 0;
   }
-  const liste = Object.entries(par).sort((x, y) => y[1].sp - x[1].sp);
+  // 03/12 (« les campagnes qui ne sont plus actives, tu me les enlèves ») : la preuve de vie d'une campagne Saint Muse =
+  // une dépense > 0 aujourd'hui, hier ou avant-hier (Triple Whale garde des lignes à 0 $ sur les campagnes en pause)
+  const tj = toutesLesDates(), recents = tj.slice(-3), vivantes = new Set();
+  for (const d of recents) for (const ad of ((D.ads || {})[d] || [])) if ((ad.sp || 0) > 0) vivantes.add(ad.camp || "Campagne");
+  const liste = Object.entries(par).filter(([nom]) => vivantes.has(nom)).sort((x, y) => y[1].sp - x[1].sp);
   if (!liste.length) {
-    $("#meta").innerHTML = `<div class="vide-msg">Pas encore de données par campagne.</div>`;
+    $("#meta").innerHTML = `<div class="vide-msg">${Object.keys(par).length ? "Aucune campagne en ligne sur cette période." : "Pas encore de données par campagne."}</div>`;
     return;
   }
   const taux = tauxCouts(dates);
-  const tot = liste.reduce((x, [, v]) => x + v.va, 0), ap = agreger(dates);
+  const tot = Object.values(par).reduce((x, v) => x + v.va, 0), ap = agreger(dates);   // toutes les campagnes, même coupées
   const chipM = g => `<span class="ba-chip ${g.cl === "m-ok" ? "ok" : g.cl === "m-non" ? "non" : "moyen"}">${signe(g.m)}</span>`;
   $("#meta").innerHTML = `<div class="note-ads"><b>Marge estimée</b> = ventes attribuées par Triple Whale − pub − produits et frais (${pct(taux)} du CA sur la période). ${ap.ca > tot ? `${eur(ap.ca - tot)} de ventes ne sont attribuées à aucune campagne.` : ""}</div>`
     + liste.map(([nom, v]) => { const g = margeDe(v, taux);
@@ -1595,6 +1599,10 @@ function beStyle() {
    Free) ET le mobile (onglet Ads quand Amysiaa est choisie : « je vois pas les ads d'Amysiaa »). ═══ */
 const TF_MED_PAYANTS = ["paid", "cpc", "ppc", "paidsocial", "paid_social", "paid-social", "ads", "ad", "sponsored", "social_paid"];
 const TF_NOMS_CANAUX = { pinterest: "Pinterest", facebook: "Meta", tiktok: "TikTok", google: "Google" };
+/* 03/12 (« les campagnes qui ne sont plus actives, tu me les enlèves, je vais pas les regarder ») : une campagne
+   coupée (en pause, archivée, terminée…) ne s'affiche plus dans le tableau des campagnes. Les totaux, eux, comptent tout. */
+const TF_CAMP_COUPEE = ["PAUSED", "CAMPAIGN_PAUSED", "ARCHIVED", "DELETED", "COMPLETED", "ADVERTISER_DISABLED"];
+const tfCampCoupee = c => TF_CAMP_COUPEE.includes(String((c && c.st) || "").toUpperCase());
 function tfCanalDe(src) {
   const s = String(src || "").toLowerCase().trim();
   if (!s) return "";
@@ -3268,7 +3276,7 @@ function rendreAdsBout() {
       <div><small>CTR</small><b>${pct(x.cl, x.im)}</b></div><div><small>Ajouts</small><b>${fmt(x.atc)}</b></div>
       <div><small>Cmd</small><b>${fmt(V(x))}</b></div><div><small>CA</small><b>${eur2(CA(x))}</b></div>
       <div><small>CPA</small><b>${div(x.sp, V(x))}</b></div><div><small>ROAS</small><b>${roas(x)}</b></div></div>`;
-  const camps = R.camps.filter(c => c.sp || c.v || c.vF || c.s || c.lignes.some(x => ["ACTIVE", "RUNNING", "APPROVED", "IN_PROCESS", "PENDING_REVIEW", "PENDING"].includes(String(x.ss || x.st).toUpperCase())));
+  const camps = R.camps.filter(c => !tfCampCoupee(c)).filter(c => c.sp || c.v || c.vF || c.s || c.lignes.some(x => ["ACTIVE", "RUNNING", "APPROVED", "IN_PROCESS", "PENDING_REVIEW", "PENDING"].includes(String(x.ss || x.st).toUpperCase())));
   const campsH = camps.map(c => `<details class="ba-c" data-bak="${echap(c.k)}" ${BA.ouv[c.k] ? "open" : ""}>
       <summary><div class="t"><b>${echap(c.nom)}</b><small>${echap(TF_NOMS_CANAUX[c.canal] || c.canal)} · ${eur2(c.sp)} · ${fmt(V(c))} cmd · ROAS ${roas(c)}</small></div>${baStatut("", c.st)}<span class="fl">›</span></summary>
       ${c.lignes.map(x => {
@@ -3281,7 +3289,7 @@ function rendreAdsBout() {
       ${seg("a", [["dernier", "Dernier clic"], ["premier", "Premier clic"]], BA.attr)}</div>
     ${alertes}${tuiles}
     ${tfVentesHtml(R, prem, eur2, "data-baap")}
-    ${campsH || `<div class="vide-msg">Aucune campagne active ni dépense sur cette période.</div>`}
+    ${campsH || `<div class="vide-msg">Aucune campagne en ligne sur cette période.</div>`}
     <div class="ba-src">Ventes sans clic pub (directes, organiques…) : <b>${fmt(naV)}</b> · ${eur2(naCa)} — pas dans les lignes ci-dessus.<br>
       Dépense, impressions, clics : l'API ${echap(canauxB.map(c => TF_NOMS_CANAUX[c] || c).join(" + "))} (lecture seule, ~10 min) ·
       ajouts au panier : analytics Shopify (jamais le chiffre de la plateforme) · ventes : commandes Shopify, ${prem ? "premier" : "dernier"} clic
