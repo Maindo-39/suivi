@@ -509,6 +509,7 @@
   .ba-ad .h{display:flex;gap:8px;align-items:center;min-width:0}
   .ba-ad .h b{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ba-ad.voir{cursor:pointer}.ba-ad .oeil{font-style:normal;color:var(--accent);font-size:12px}
+  .ba-mg{flex:0 0 auto;text-align:right;line-height:1.2}.ba-mg b{display:block;font-size:15px;font-variant-numeric:tabular-nums}.ba-mg small{font-size:12px;color:var(--doux);font-weight:650}
   .ba-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 8px;margin-top:8px}
   .ba-g div{min-width:0}.ba-g small{display:block;font-size:10.5px;color:var(--tres-doux)}.ba-g b{font-size:13px;white-space:nowrap}
   .ba-chip{font-size:10.5px;padding:1px 7px;border-radius:999px;background:var(--grille);color:var(--doux);white-space:nowrap;flex:0 0 auto}
@@ -725,7 +726,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v74";
+const VERSION = "v75";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1201,19 +1202,14 @@ const lig = (g, d) =>
 
 /* Un bloc de chiffres par campagne : le jour où il y en aura plusieurs,
    on saura tout de suite à laquelle chaque résultat appartient. */
-/* Marge d'une campagne ou d'une créa : ventes attribuées par Triple Whale − pub − coût produits
-   et frais au taux de la période (coût produits + frais ÷ CA). Estimée : Shopify ne dit pas
-   quelle créa a fait quelle vente. */
-function tauxCouts(dates) {
-  const a = agreger(dates);
-  return a.ca ? (a.cogs + a.frais) / a.ca : 0;
-}
-function margeDe(v, taux) {
-  const m = v.va - v.sp - v.va * taux;
-  const p = v.va ? m / v.va : (v.sp ? -1 : 0);
-  const cl = m < 0 ? "m-non" : p < (D.seuils?.marge_ok ?? 0.15) ? "m-moyen" : "m-ok";
-  return { m, p, cl };
-}
+/* 03/12 : la VRAIE marge d'une campagne ou d'une créa = ses ventes (Triple Whale) − sa pub − le coût fournisseur et les frais
+   de paiement de SES commandes, une par une (champ co, servi par le robot). Un coût pas connu → « — », jamais une moyenne.
+   Calcul partagé avec Rise : tfMarge(). */
+const CL_M = { ok: "m-ok", moyen: "m-moyen", non: "m-non" };
+const pcM = g => g.p == null ? "aucune vente" : Math.round(g.p * 100).toLocaleString("fr-FR").replace("-", "−") + " %";
+const bMarge = (g, est) => g ? `<span class="ba-mg"><b class="${CL_M[g.cl]}">${signe(g.m)}${beQ(est)}</b><small>${pcM(g)}</small></span>` : `<span class="ba-mg"><b>—</b><small>marge</small></span>`;
+const chipMarge = (g, est) => g ? `<span class="ba-chip ${g.cl}">${signe(g.m)}${g.p == null ? "" : " · " + pcM(g)}${est ? " ?" : ""}</span>` : `<span class="ba-chip">marge —</span>`;
+const plusCo = (x, ad) => { x.co = x.co == null || ad.co == null ? null : x.co + ad.co; };
 const signe = n => (n >= 0 ? "+" : "") + eur(n).replace("−", "−");
 
 /* 02/12 (« les campagnes fermées, il faut que je clique pour voir les ads ») : chaque campagne Saint Muse est
@@ -1223,10 +1219,12 @@ function rendreMeta(a, dates) {
   const par = {};
   for (const d of dates) for (const ad of ((D.ads || {})[d] || [])) {
     const c = ad.camp || "Campagne";
-    const x = (par[c] ||= { sp: 0, im: 0, cl: 0, cv: 0, va: 0, ads: {} });
+    const x = (par[c] ||= { sp: 0, im: 0, cl: 0, cv: 0, va: 0, co: 0, ads: {} });
     for (const k of ["sp", "im", "cl", "cv", "va"]) x[k] += ad[k] || 0;
-    const y = (x.ads[(ad.nom || "") + "|" + (ad.set || "")] ||= { nom: ad.nom || "?", set: ad.set || "", sp: 0, im: 0, cl: 0, cv: 0, va: 0 });
+    plusCo(x, ad);
+    const y = (x.ads[(ad.nom || "") + "|" + (ad.set || "")] ||= { nom: ad.nom || "?", set: ad.set || "", sp: 0, im: 0, cl: 0, cv: 0, va: 0, co: 0 });
     for (const k of ["sp", "im", "cl", "cv", "va"]) y[k] += ad[k] || 0;
+    plusCo(y, ad);
   }
   // 03/12 (« les campagnes qui ne sont plus actives, tu me les enlèves ») : la preuve de vie d'une campagne Saint Muse =
   // une dépense > 0 aujourd'hui, hier ou avant-hier (Triple Whale garde des lignes à 0 $ sur les campagnes en pause)
@@ -1237,18 +1235,16 @@ function rendreMeta(a, dates) {
     $("#meta").innerHTML = `<div class="vide-msg">${Object.keys(par).length ? "Aucune campagne en ligne sur cette période." : "Pas encore de données par campagne."}</div>`;
     return;
   }
-  const taux = tauxCouts(dates);
   const tot = Object.values(par).reduce((x, v) => x + v.va, 0), ap = agreger(dates);   // toutes les campagnes, même coupées
-  const chipM = g => `<span class="ba-chip ${g.cl === "m-ok" ? "ok" : g.cl === "m-non" ? "non" : "moyen"}">${signe(g.m)}</span>`;
-  $("#meta").innerHTML = `<div class="note-ads"><b>Marge estimée</b> = ventes attribuées par Triple Whale − pub − produits et frais (${pct(taux)} du CA sur la période). ${ap.ca > tot ? `${eur(ap.ca - tot)} de ventes ne sont attribuées à aucune campagne.` : ""}</div>`
-    + liste.map(([nom, v]) => { const g = margeDe(v, taux);
+  $("#meta").innerHTML = `<div class="note-ads"><b>Marge</b> = ventes de la campagne (Triple Whale) − sa pub − produits et frais de ses commandes. ${ap.ca > tot ? `${eur(ap.ca - tot)} de ventes ne sont attribuées à aucune campagne.` : ""}</div>`
+    + liste.map(([nom, v]) => { const g = tfMarge(v.va, v.sp, v.co);
       const ads = Object.values(v.ads).filter(y => y.sp || y.cv).sort((p, q) => q.sp - p.sp);
       return `<details class="ba-c" data-smk="${echap(nom)}" ${SM_OUV[nom] ? "open" : ""}>
-      <summary><div class="t"><b>${echap(nom)}</b><small>${eur2(v.sp)} · ${Math.round(v.cv)} vente${v.cv >= 2 ? "s" : ""} · ROAS ${v.sp ? num(v.va / v.sp) : "—"}</small></div>${chipM(g)}<span class="fl">›</span></summary>
+      <summary><div class="t"><b>${echap(nom)}</b><small>${eur2(v.sp)} · ${Math.round(v.cv)} vente${v.cv >= 2 ? "s" : ""} · ROAS ${v.sp ? num(v.va / v.sp) : "—"}</small></div>${bMarge(g)}<span class="fl">›</span></summary>
       <div class="ba-ad"><div class="ba-g">
-        <div><small>Marge</small><b>${v.va ? pct(g.p) : "—"}</b></div><div><small>CPA</small><b>${v.cv ? eur2(v.sp / v.cv) : "—"}</b></div>
+        <div><small>Ventes</small><b>${eur2(v.va)}</b></div><div><small>CPA</small><b>${v.cv ? eur2(v.sp / v.cv) : "—"}</b></div>
         <div><small>CPC</small><b>${v.cl ? eur2(v.sp / v.cl) : "—"}</b></div><div><small>CPM</small><b>${v.im ? eur2(v.sp / v.im * 1000) : "—"}</b></div></div></div>
-      ${ads.map(y => { const gy = margeDe(y, taux); return `<div class="ba-ad"><div class="h"><b>${echap(y.nom)}</b>${chipM(gy)}</div>
+      ${ads.map(y => { return `<div class="ba-ad"><div class="h"><b>${echap(y.nom)}</b>${chipMarge(tfMarge(y.va, y.sp, y.co))}</div>
         <small style="color:var(--tres-doux);font-size:11.5px">${echap(y.set)}</small>
         <div class="ba-g"><div><small>Dépense</small><b>${eur2(y.sp)}</b></div><div><small>Ventes</small><b>${Math.round(y.cv)}</b></div>
           <div><small>ROAS</small><b>${y.sp ? num(y.va / y.sp) : "—"}</b></div><div><small>CPA</small><b>${y.cv ? eur2(y.sp / y.cv) : "—"}</b></div></div></div>`; }).join("")
@@ -1262,19 +1258,19 @@ function rendreAds(dates) {
   for (const d of dates) for (const ad of ((D.ads || {})[d] || [])) {
     const k = ad.nom + "|" + ad.set + "|" + (ad.camp || "");
     par[k] = par[k] || { nom: ad.nom, set: ad.set, camp: ad.camp || "",
-                         sp: 0, cv: 0, va: 0, im: 0, cl: 0 };
+                         sp: 0, cv: 0, va: 0, im: 0, cl: 0, co: 0 };
     for (const c of ["sp", "cv", "va", "im", "cl"]) par[k][c] += ad[c] || 0;
+    plusCo(par[k], ad);
   }
   const liste = Object.values(par).sort((x, y) => y.sp - x.sp).slice(0, 10);
-  const taux = tauxCouts(dates);
-  $("#ads").innerHTML = liste.length ? liste.map(a => { const g = margeDe(a, taux); return `
+  $("#ads").innerHTML = liste.length ? liste.map(a => { const g = tfMarge(a.va, a.sp, a.co); return `
     <div class="ligne">
       <div class="nom"><div class="t">${echap(a.nom)}</div>
         <small>${echap(a.set)}</small>
         <small class="camp">${echap(a.camp)}</small></div>
-      <div class="chiffres"><div class="ad-m ${g.cl}">${signe(g.m)}</div>
+      <div class="chiffres"><div class="ad-m ${g ? CL_M[g.cl] : ""}">${g ? signe(g.m) : "—"}</div>
         <small><b>${eur2(a.sp)}</b> dépensés · ${Math.round(a.cv)} vente${a.cv >= 2 ? "s" : ""}</small>
-        <small>marge estimée · ROAS attribué ${a.sp ? num(a.va / a.sp) : "—"} · CPA ${a.cv ? eur2(a.sp / a.cv) : "—"}</small></div>
+        <small>marge${g && g.p != null ? " " + pcM(g) : ""} · ROAS attribué ${a.sp ? num(a.va / a.sp) : "—"} · CPA ${a.cv ? eur2(a.sp / a.cv) : "—"}</small></div>
     </div>`; }).join("") : `<div class="vide-msg">Aucune diffusion sur la période.</div>`;
 }
 
@@ -1626,6 +1622,28 @@ function tfCommandes(T, bid) {
     f: (r[8] || r[10] || r[12]) ? { src: r[8], med: r[9], camp: r[10], term: r[11], cont: r[12] } : null,
     nclic: r[13] || 0, land: r[14] || "", ref: r[15] || "" }));
 }
+/* 03/12 (« par campagne, rajoute la marge en % et en $ ») — marge = CA − pub − coût fournisseur − frais de paiement des
+   commandes DE cette campagne (la même « marge » que le tableau de bord, abonnements non déduits).
+   Saint Muse : coût réel de chaque commande que Triple Whale attribue à la pub (champ co, servi par le robot).
+   Boutique avec un coût par offre (Amysiaa) : l'offre payée à la caisse. Un seul coût inconnu → pas de marge, jamais estimée. */
+function tfMarge(ca, sp, co) {
+  if (co == null || !(ca || sp)) return null;
+  const m = ca - sp - co;
+  return { m, p: ca ? m / ca : null, cl: m < 0 ? "non" : m / ca < 0.15 ? "moyen" : "ok" };
+}
+// additionne les coûts de x dans t — un coût inconnu rend le total inconnu
+function tfPlusCout(t, x) {
+  for (const k of ["", "F"]) { t["co" + k] = t["co" + k] == null || x["co" + k] == null ? null : t["co" + k] + x["co" + k]; t["est" + k] = !!(t["est" + k] || x["est" + k]); }
+}
+let _tfCoutC = { C: null, m: {} };
+function tfCoutCommande(bid, nom) {   // → { co, est } ou null (coût pas connu)
+  const M = COUTS_OFFRES[bid], C = ((typeof D !== "undefined" && D && D.caisse) || {})[bid];
+  if (!M || !C || !Array.isArray(C.p)) return null;
+  if (_tfCoutC.C !== C) { _tfCoutC = { C, m: {} }; for (const x of csPaiements(C).P) if (x.st === "ordered" && x.cmd) _tfCoutC.m[x.cmd] = x.m; }
+  const m = _tfCoutC.m[nom]; if (m == null) return null;
+  const c = coutCommandeOffre(M, nom, m);
+  return c.inconnue ? null : { co: M.frais(m) + c.cout, est: !!c.estime };
+}
 /* LE calcul. dates = les journées (Houston) ; canal = "tous" ou un canal.
    Chaque commande tombe dans UNE ligne au dernier clic (une pub, ou « Non attribué »),
    et dans UNE ligne au premier clic : les deux colonnes somment au même CA Shopify. */
@@ -1646,7 +1664,7 @@ function tfCalcul(bid, dates, canal, T) {
       L[k] = { k, canal: c, ad, campId, campNom: nomCampagne(c, campId) || campNom || "campagne inconnue",
         nom: a ? a.n : ad ? "pub " + ad + " (inconnue du compte)" : (camp ? "dépense non répartie par pub" : "pub non identifiée (pas d'utm_content)"),
         st: a ? a.st : "", ss: a ? a.ss : "", pb: a ? a.pb : "", reste: !ad && !!camp,
-        sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0, vM: 0, vMF: 0 };
+        sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0, vM: 0, vMF: 0, co: 0, coF: 0, est: false, estF: false };
     }
     return L[k];
   };
@@ -1655,7 +1673,9 @@ function tfCalcul(bid, dates, canal, T) {
     if (!ds.has(d) || !garde(c)) continue;
     const x = ligne(c, ad, camp, ""); x.sp += sp || 0; x.im += im || 0; x.cl += cl || 0;
   }
-  const NA = { v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0, causes: {} };
+  const NA = { v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0, co: 0, coF: 0, est: false, estF: false, causes: {} };
+  // le coût de la commande s'ajoute à la ligne qui reçoit la vente (k = "" dernier clic, "F" premier clic)
+  const coute = (x, k, c) => { if (!c) x["co" + k] = null; else { if (x["co" + k] != null) x["co" + k] += c.co; if (c.est) x["est" + k] = true; } };
   const tot = { ca: 0, n: 0 };
   const parJour = {}; for (const d of dates) parJour[d] = { sp: 0, v: 0, ca: 0, na: 0, caShopTf: 0, s: 0, atc: 0 };
   // 27/11 : les visites de la boutique (analytics Shopify = NOTRE tracking) → la pub de leur UTM.
@@ -1699,11 +1719,12 @@ function tfCalcul(bid, dates, canal, T) {
     tot.ca += o.ca; tot.n += 1; parJour[o.d].caShopTf += o.ca;
     const vm = viaMeta.get(o) || null;
     const dc = tfClic(o.l) || vm, pc = vm || (o.f ? tfClic(o.f) : dc);
+    const cc = tfCoutCommande(bid, o.nom);
     const vte = { nom: o.nom, d: o.d, ca: o.ca, meta: !!vm, l: null, f: null, cause: "" };
-    if (dc && garde(dc.canal)) { const x = ligne(dc.canal, dc.ad, "", dc.campNom); x.v += 1; x.ca += o.ca; if (vm) x.vM += 1; vte.l = x; parJour[o.d].v += 1; parJour[o.d].ca += o.ca; }
-    else { NA.v += 1; NA.ca += o.ca; parJour[o.d].na += o.ca; const k = cause(o); NA.causes[k] = (NA.causes[k] || 0) + o.ca; vte.cause = k; }
-    if (pc && garde(pc.canal)) { const x = ligne(pc.canal, pc.ad, "", pc.campNom); x.vF += 1; x.caF += o.ca; if (vm) x.vMF += 1; vte.f = x; }
-    else { NA.vF += 1; NA.caF += o.ca; }
+    if (dc && garde(dc.canal)) { const x = ligne(dc.canal, dc.ad, "", dc.campNom); x.v += 1; x.ca += o.ca; coute(x, "", cc); if (vm) x.vM += 1; vte.l = x; parJour[o.d].v += 1; parJour[o.d].ca += o.ca; }
+    else { NA.v += 1; NA.ca += o.ca; coute(NA, "", cc); parJour[o.d].na += o.ca; const k = cause(o); NA.causes[k] = (NA.causes[k] || 0) + o.ca; vte.cause = k; }
+    if (pc && garde(pc.canal)) { const x = ligne(pc.canal, pc.ad, "", pc.campNom); x.vF += 1; x.caF += o.ca; coute(x, "F", cc); if (vm) x.vMF += 1; vte.f = x; }
+    else { NA.vF += 1; NA.caF += o.ca; coute(NA, "F", cc); }
     ventes.push(vte);
   }
   ventes.sort((a, b) => b.d.localeCompare(a.d) || String(b.nom).localeCompare(String(a.nom), "fr", { numeric: true }));
@@ -1715,14 +1736,15 @@ function tfCalcul(bid, dates, canal, T) {
   for (const x of Object.values(L)) {
     const k = x.canal + "|" + (x.campId || x.campNom);
     const cc = C[k] ||= { k, canal: x.canal, id: x.campId, nom: x.campNom,
-      st: x.campId ? ((((cat[x.canal] || {}).camps || {})[x.campId]) || {}).ss || "" : "", lignes: [], sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0, vM: 0, vMF: 0 };
-    cc.lignes.push(x); for (const m of ["sp", "im", "cl", "v", "ca", "vF", "caF", "s", "atc", "chk", "vM", "vMF"]) cc[m] += x[m];
+      st: x.campId ? ((((cat[x.canal] || {}).camps || {})[x.campId]) || {}).ss || "" : "", lignes: [], sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0, vM: 0, vMF: 0, co: 0, coF: 0, est: false, estF: false };
+    tfPlusCout(cc, x); cc.lignes.push(x); for (const m of ["sp", "im", "cl", "v", "ca", "vF", "caF", "s", "atc", "chk", "vM", "vMF"]) cc[m] += x[m];
   }
   const camps = Object.values(C).sort((a, b) => b.sp - a.sp || b.ca - a.ca);
   // 01/12 (« tu mets la pub là où il y a eu des ventes ») : dans une campagne, les pubs qui ont vendu en premier
   for (const c of camps) c.lignes.sort((a, b) => (a.reste - b.reste) || (b.v + b.vF) - (a.v + a.vF) || b.sp - a.sp || b.ca - a.ca || a.nom.localeCompare(b.nom));
-  const pub = { sp: 0, v: 0, ca: 0, vF: 0, caF: 0, im: 0, cl: 0, s: 0, atc: 0, chk: 0 };
-  for (const c of camps) for (const m of Object.keys(pub)) pub[m] += c[m];
+  const pub = { sp: 0, v: 0, ca: 0, vF: 0, caF: 0, im: 0, cl: 0, s: 0, atc: 0, chk: 0 }, cles = Object.keys(pub);
+  Object.assign(pub, { co: 0, coF: 0, est: false, estF: false });
+  for (const c of camps) { for (const m of cles) pub[m] += c[m]; tfPlusCout(pub, c); }
   // le CA Shopify de la même période, lu dans le blob principal (bjours) : la preuve
   const J = ((D.boutiques || {}).jours || {})[bid] || {};
   let caShop = 0, nShop = 0; for (const d of dates) { caShop += (J[d] || {}).ca || 0; nShop += (J[d] || {}).n || 0; parJour[d].caShop = (J[d] || {}).ca || 0; }
@@ -2454,6 +2476,11 @@ function grSegs(p) {
             o (ou o(jours)) = { seuil, seuilQ, pasPerte },
             h = null | { bid, lib, sans: [chiffres absents à l'heure], C(jour, lignes Meta) → (heures) → { k: valeur }, o(jour) } } */
 const GRSPEC = {}, GRP = {}, GRDRILL = {}, GRPIN = {}, GRH = {};
+/* 03/12 (« les graphiques par rapport aux campagnes actives, que je puisse sélectionner ça ») : un graphique dont la spec a
+   camps = [{ k, nom }] montre une ligne de boutons « Toutes les campagnes / campagne A / campagne B ». Les calculs (C, actif,
+   h.C) lisent la campagne choisie avec grCamp(id) ("" = toutes). Une campagne qui n'est plus en ligne → retour à toutes. */
+const GRCAMP = {};
+function grCamp(id) { const S = GRSPEC[id], k = GRCAMP[id] || ""; return k && S && (S.camps || []).some(c => c.k === k) ? k : ""; }
 const GR_CHOIX_H = [[1, "Aujourd'hui"], ["hier", "Hier"], [3, "3 jours"], [7, "7 jours"], [30, "30 jours"]];
 const GR_CHOIX = [[3, "3 jours"], [7, "7 jours"], [14, "14 jours"], [30, "30 jours"]];
 const GR_HFMT = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", hourCycle: "h23" });
@@ -2491,7 +2518,8 @@ function grHeuresData(bid, d) {
   const garde = c && c.etat === "ok" ? c : null;          // on montre les heures déjà lues pendant la relecture
   GRH[k] = garde ? { ...garde, t: Date.now() } : { etat: "charge", t: Date.now() };
   Promise.resolve().then(() => GR_HEURES_CHARGER(bid, d))
-    .then(h => { GRH[k] = { etat: "ok", h: Array.isArray(h) ? h : [], t: Date.now() }; },
+    // l'app rend { h: les heures, hc: { campagne → ses heures } }
+    .then(x => { GRH[k] = { etat: "ok", h: (Array.isArray(x) ? x : (x || {}).h) || [], hc: (x && x.hc) || {}, t: Date.now() }; },
           e => { GRH[k] = garde ? { ...garde, t: Date.now() } : { etat: "err", msg: (e && e.message) || String(e), t: Date.now() }; })
     .then(() => { for (const id in GRSPEC) if (GRSPEC[id].h && GRSPEC[id].h.bid === bid) grRefaire(id); });
   return GRH[k];
@@ -2501,19 +2529,19 @@ function grCmdHeures(bid, d) {
   const C = ((typeof D !== "undefined" && D && D.caisse) || {})[bid]; if (!C || !Array.isArray(C.p)) return [];
   return csPaiements(C).P.filter(x => x.st === "ordered" && x.jour === d).map(x => ({ h: grHeureDe(x.paye || x.cree), m: x.m, x }));
 }
-// banc d'essai seulement : des heures FACTICES tirées de la pub du jour (rien de réel, rien sur le réseau)
+// banc d'essai seulement : des heures FACTICES tirées de la pub du jour, campagne par campagne (rien de réel, rien sur le réseau)
 function grHeuresFactices(bid, d) {
-  if (bid === "saintmuse") {   // 02/12 : Saint Muse — la dépense et les commandes du jour réparties sur les heures (banc seulement)
-    const sp = ((D || {}).spend || {})[d] || 0, jj = ((D || {}).jours || {})[d] || {}, n = jj.n || 0, ca = jj.ca || 0;
-    const prof = [2, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 6, 7, 6, 6, 6, 6, 7, 8, 8, 7, 6, 5, 3], tot = prof.reduce((a, b) => a + b, 0);
-    const fin = d === bqAujourdhui() ? grHeureMaintenant() : 23; let reste = n;
-    return prof.slice(0, fin + 1).map((p, h) => { const s = Math.round(sp * p / tot * 100) / 100, k = h % 3 === 2 && reste > 0 ? 1 : 0; reste -= k;
-      return [h, s, Math.round(s * 7), Math.round(s * 0.35), k, n ? Math.round(ca / n * k * 100) / 100 : 0]; });
-  }
-  const j = ((((D || {}).boutiques || {}).jours || {})[bid] || {})[d] || {}, sp = (j.meta || 0) + (j.pin || 0);
   const prof = [2, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 6, 7, 6, 6, 6, 6, 7, 8, 8, 7, 6, 5, 3], tot = prof.reduce((a, b) => a + b, 0);
-  const fin = d === bqAujourdhui() ? grHeureMaintenant() : 23;
-  return prof.slice(0, fin + 1).map((p, h) => { const s = Math.round(sp * p / tot * 100) / 100; return [h, s, Math.round(s * 7), Math.round(s * 0.35)]; });
+  const fin = d === bqAujourdhui() ? grHeureMaintenant() : 23, c2 = v => Math.round(v * 100) / 100, sm = bid === "saintmuse";
+  const C = {}, de = k => (C[k] ||= { sp: 0, n: 0, ca: 0, co: 0 });
+  if (sm) for (const a of ((D || {}).ads || {})[d] || []) { const x = de(a.camp); x.sp += a.sp || 0; x.n += a.cv || 0; x.ca += a.va || 0; x.co = x.co == null || a.co == null ? null : x.co + a.co; }
+  else for (const r of ((((typeof D2 !== "undefined" && D2 && D2.triplefree) || (D || {}).triplefree || {}).pub || {})[bid]) || []) if (r[0] === "facebook" && r[1] === d) de(r[2]).sp += r[5] || 0;
+  const lig = x => { let reste = Math.round(x.n); const par = x.n ? x.ca / x.n : 0, cpar = x.n && x.co != null ? x.co / x.n : x.co == null ? null : 0;
+    return prof.slice(0, fin + 1).map((p, h) => { const s = c2(x.sp * p / tot), k = !sm ? 0 : h === fin ? reste : h % 3 === 2 && reste > 0 ? 1 : 0; reste -= k;
+      return [h, s, Math.round(s * 7), Math.round(s * 0.35)].concat(sm ? [k, c2(par * k), cpar == null ? null : c2(cpar * k)] : []); }); };
+  const hc = {}; for (const k in C) hc[k] = lig(C[k]);
+  const h = prof.slice(0, fin + 1).map((p, i) => Object.values(hc).reduce((t, L) => t.map((v, q) => q ? (v == null || L[i][q] == null ? null : c2(v + L[i][q])) : v), [i, 0, 0, 0].concat(sm ? [0, 0, 0] : [])));
+  return { h, hc };
 }
 function grCalcul(id) {
   const S = GRSPEC[id], st = grPer(id), auj = bqAujourdhui();
@@ -2523,14 +2551,15 @@ function grCalcul(id) {
   if (jourH && S.h) {
     const R = grHeuresData(S.h.bid, jourH), sans = S.h.sans || [];
     const m = S.m.filter(x => !sans.includes(x.k)).map(x => ({ ...x }));
-    if (R.etat !== "ok") {
-      for (const x of m) { x.tot = R.etat === "charge" ? "…" : "—"; x.moy = ""; x.tr = null; x.v = []; }
-      GRD[id] = { ...base, mode: "heures", jourH, etat: R.etat, msg: R.msg, jours: [], m, o: {} };
+    const nonH = S.h.non ? S.h.non() : "";   // une campagne sans heure par heure (Pinterest)
+    if (R.etat !== "ok" || nonH) {
+      for (const x of m) { x.tot = R.etat === "charge" && !nonH ? "…" : "—"; x.moy = ""; x.tr = null; x.v = []; }
+      GRD[id] = { ...base, mode: "heures", jourH, etat: nonH ? "err" : R.etat, msg: nonH || R.msg, jours: [], m, o: {} };
       return;
     }
     const fin = jourH === auj ? grHeureMaintenant() : 23;
     const heures = Array.from({ length: fin + 1 }, (_, i) => i);
-    const Ch = S.h.C(jourH, R.h);
+    const Ch = S.h.C(jourH, R.h, R.hc || {});
     const V = heures.map(i => Ch(heures.slice(0, i + 1)) || {}), T = V[V.length - 1] || {};
     for (const x of m) {
       const f = GR_UNITES[x.u].f;
@@ -2539,7 +2568,7 @@ function grCalcul(id) {
       x.moy = jourH === auj ? "jusqu'à " + fin + " h" : "sur la journée"; x.tr = null;
     }
     GRD[id] = { ...base, mode: "heures", jourH, etat: "ok", jours: heures, m, encours: jourH === auj,
-      o: S.h.o ? S.h.o(jourH) || {} : {}, note: S.h.lib || "",
+      o: S.h.o ? S.h.o(jourH) || {} : {}, note: (typeof S.h.lib === "function" ? S.h.lib() : S.h.lib) || "",
       lab: i => i + " h", labLong: i => `${i} h – ${i + 1} h · cumul depuis minuit` };
     return;
   }
@@ -2601,7 +2630,9 @@ function grInterieur(id) {
       + `<button class="gc-fl" data-gcf="${id}|-1" ${ds.length && ds[0] > t[0] ? "" : "disabled"} title="La période d'avant" aria-label="Avant">‹</button>`;
     navApres = `<button class="gc-fl" data-gcf="${id}|1" ${ds.length && ds[ds.length - 1] < t[t.length - 1] ? "" : "disabled"} title="La période d'après" aria-label="Après">›</button>`;
   }
-  const tete = `<div class="gc-tete">
+  const cps = (GRSPEC[id] || {}).camps || [], cSel = grCamp(id);
+  const tete = (cps.length ? `<div class="gc-camps" role="group" aria-label="Campagne du graphique">${[{ k: "", nom: "Toutes les campagnes" }, ...cps].map(c =>
+      `<button data-gcc="${id}" data-k="${echap(c.k)}" class="${c.k === cSel ? "actif" : ""}" aria-pressed="${c.k === cSel}">${echap(c.nom)}</button>`).join("")}</div>` : "") + `<div class="gc-tete">
       <div class="gc-pre" role="group" aria-label="Raccourcis">${G.raccourcis.map(r => `<button data-gcp="${id}|${r.k}" class="${pareil(r.m) ? "actif" : ""}">${echap(r.nom)}</button>`).join("")}</div>
       <div class="gc-dates">${G.drill ? `<button class="gc-ret" data-gcr="${id}">← ${echap(G.perLib)}</button>` : ""}${navH}
         <button class="gc-date" data-gcd="${id}" title="Choisir les dates du graphique">📅 ${echap(libDate)} <span>▾</span></button>${navApres}</div>
@@ -2611,7 +2642,7 @@ function grInterieur(id) {
       <span class="s">${x.moy ? `<span>${echap(x.moy)}</span>` : ""}${x.tr ? `<span class="tr ${x.tr.cl}">${x.tr.fl} ${echap(x.tr.txt)}</span>` : ""}</span></button>`).join("")}</div>
     <div class="gc-leg">Clique une tuile pour l'ajouter ou l'enlever de la courbe${G.mode === "heures" ? " · cumul depuis minuit, heure de Chicago"
       : (G.cmpLib ? " · " + echap(G.cmpLib) : "") + (G.canH && n > 1 ? " · clique la courbe sur un jour, puis « ⏱ heure par heure »" : "")}</div>`;
-  if (G.mode === "heures" && G.etat !== "ok") return tete + `<div class="gc-vide">${G.etat === "charge" ? "Lecture des heures chez Meta…" : "Heures indisponibles : " + echap(G.msg || "erreur") + "."}</div>`;
+  if (G.mode === "heures" && G.etat !== "ok") return tete + `<div class="gc-vide">${G.etat === "charge" ? "Lecture des heures…" : "Heures indisponibles : " + echap(G.msg || "erreur") + "."}</div>`;
   if (!sel.length || !n) return tete + `<div class="gc-vide">${!n ? "Pas de jours à montrer sur ces dates." : "Allume au moins un chiffre : clique une tuile ci-dessus."}</div>`;
   if (G.unJour) return tete + `<div class="gc-vide">Un seul jour : ses chiffres sont dans les tuiles ci-dessus. La vue heure par heure n'existe que pour Amysiaa pour l'instant ; choisis au moins 2 jours pour voir une courbe.</div>`;
   const choisis = G.m.filter(x => sel.includes(x.k));
@@ -2767,6 +2798,8 @@ function grBrancher() {
     // un clic sur la courbe FIXE le jour (il reste affiché quand la souris s'en va)
     const z = cible.closest(".gc-z");
     if (z) { const id = z.dataset.gc, i = grIndex(z, e); if (i != null) { GRPIN[id] = GRPIN[id] === i ? null : i; grPose(z, i); } return; }
+    const cp = cible.closest("[data-gcc]");
+    if (cp) { const id = cp.dataset.gcc; if (GRSPEC[id]) { GRCAMP[id] = cp.dataset.k || ""; GRPIN[id] = null; grRefaire(id); } return; }
     const h = cible.closest("[data-gch]");
     if (h) { const [id, d] = h.dataset.gch.split("|"); if (GRSPEC[id]) { GRDRILL[id] = d; GRPIN[id] = null; grRefaire(id); } return; }
     const j = cible.closest("[data-gcj]");
@@ -2815,6 +2848,10 @@ function grStyle() {
   .gc-fl:disabled{opacity:.35;cursor:default}
   .gc-h{margin-left:auto;border:1px solid var(--accent);background:none;color:var(--accent);border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
   .gc-n .src{background:none;border-style:dashed;color:var(--tres-doux)}
+  .gc-camps{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+  .gc-camps button{border:1.5px solid var(--bord);background:var(--carte);color:var(--doux);border-radius:999px;padding:7px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gc-camps button:hover{border-color:var(--accent);color:var(--texte)}
+  .gc-camps button.actif{border-color:var(--accent);background:var(--accent-fond,var(--carte2));color:var(--accent)}
   .gc-pre{display:inline-flex;flex-wrap:wrap;gap:3px;padding:4px;border-radius:999px;background:var(--carte2);border:1px solid var(--bord);align-self:flex-start;max-width:100%}
   .gc-pre button{border:0;background:none;color:var(--doux);border-radius:999px;padding:7px 15px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap}
   .gc-pre button:hover{color:var(--texte)}
@@ -2872,6 +2909,7 @@ function grStyle() {
   @container (max-width:600px){
     .gc-tu,.gc-tu[data-nb]{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px;scrollbar-width:none}
     .gc-tu::-webkit-scrollbar{display:none}
+    .gc-camps{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.gc-camps::-webkit-scrollbar{display:none}.gc-camps button{flex:0 0 auto}
     .gc-t{flex:0 0 134px;scroll-snap-align:start}
     .gc-t .v{font-size:19px}
     .gc-pre{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;align-self:stretch}
@@ -2962,33 +3000,47 @@ function grDashToutes(dates) {
     defaut: ["ca", "benef"], o: jours => ({ pasPerte: !!G(jours).incomplet }) });
   return { jours: (GRD.toutes || {}).jours || [], html };
 }
-/* Triple Free : chaque chiffre du tableau, jour par jour (même canal, même attribution que l'écran) ;
-   heure par heure (Amysiaa, canal All ou Meta) : la pub Meta lue à l'heure et les ventes de la caisse. */
+/* Triple Free : chaque chiffre du tableau, jour par jour (même canal, même attribution que l'écran), pour toutes les
+   campagnes ou celle qu'on choisit ; heure par heure (Amysiaa, canal All ou Meta) : la pub Meta lue à l'heure et les
+   ventes de la caisse — d'une campagne : seulement les ventes qui lui sont reliées. */
+const GR_M_MARGE = [{ k: "marge", nom: "Marge ($)", u: "usd", c: "aqua", sens: 1, cumul: true }, { k: "margep", nom: "Marge (%)", u: "pct", c: "magenta", sens: 1 }];
+const GR_R_MARGE = { k: "mg", nom: "Marge", m: ["marge", "margep"] };
+const grMarge = (ca, sp, co) => ({ marge: co == null ? null : ca - sp - co, margep: co == null || !ca ? null : (ca - sp - co) / ca * 100 });
 function grTripleFree(bid, dates, canal, prem, T) {
-  const V = x => (prem ? x.vF : x.v) || 0, CA = x => (prem ? x.caF : x.ca) || 0;
-  const C = ds => { const x = (tfCalcul(bid, ds, canal, T) || {}).pub || {};
-    return { sp: x.sp || 0, roas: x.sp ? CA(x) / x.sp : null, cmd: V(x), atc: x.atc || 0, cpa: V(x) ? x.sp / V(x) : null,
+  const V = x => (prem ? x.vF : x.v) || 0, CA = x => (prem ? x.caF : x.ca) || 0, CO = x => prem ? x.coF : x.co, aC = !!COUTS_OFFRES[bid];
+  const de = ds => { const R = tfCalcul(bid, ds, canal, T), k = grCamp("tf"); return !R ? {} : k ? R.camps.find(c => c.k === k) || { co: 0, coF: 0 } : R.pub; };
+  const C = ds => { const x = de(ds);
+    return { sp: x.sp || 0, roas: x.sp ? CA(x) / x.sp : null, ...(aC ? grMarge(CA(x), x.sp || 0, CO(x)) : {}), cmd: V(x), atc: x.atc || 0, cpa: V(x) ? x.sp / V(x) : null,
       cpm: x.im ? x.sp / x.im * 1000 : null, cpc: x.cl ? x.sp / x.cl : null, ctr: x.im ? x.cl / x.im * 100 : null }; };
   const aH = canal !== "pinterest" && !!(((typeof D !== "undefined" && D && D.caisse) || {})[bid]);
-  const html = grGrand("tf", { actif: d => { const r = tfCalcul(bid, [d], canal, T); return r && (r.pub.sp || r.pub.s || r.tot.n); }, C, m: [
+  const R0 = tfCalcul(bid, dates, canal, T);
+  const camps = ((R0 && R0.camps) || []).filter(c => c.id && !tfCampCoupee(c)).map(c => ({ k: c.k, nom: c.nom }));
+  const html = grGrand("tf", { actif: d => { if (grCamp("tf")) { const x = de([d]); return x.sp || x.s || V(x); } const r = tfCalcul(bid, [d], canal, T); return r && (r.pub.sp || r.pub.s || r.tot.n); }, C, camps, m: [
     { k: "sp", nom: "Dépense", u: "usd", c: "orange", sens: 0, cumul: true },
     { k: "roas", nom: "ROAS", u: "x", c: "bleu", sens: 1 },
+    ...(aC ? GR_M_MARGE : []),
     { k: "cmd", nom: "Commandes", u: "n", c: "jaune", sens: 1, cumul: true },
     { k: "atc", nom: "Ajouts panier", u: "n", c: "magenta", sens: 1, cumul: true },
     { k: "cpa", nom: "CPA", u: "usdu", c: "rouge", sens: -1 },
     { k: "cpm", nom: "CPM", u: "usdu", c: "aqua", sens: -1 },
     { k: "cpc", nom: "CPC", u: "usdu", c: "violet", sens: -1 },
     { k: "ctr", nom: "CTR", u: "pct", c: "vert", sens: 1 }],
-    raccourcis: [{ k: "sr", nom: "Dépense et ROAS", m: ["sp", "roas"] }, { k: "ct", nom: "Coût du trafic", m: ["cpm", "cpc", "ctr"] },
+    raccourcis: [{ k: "sr", nom: "Dépense et ROAS", m: ["sp", "roas"] }, ...(aC ? [GR_R_MARGE] : []), { k: "ct", nom: "Coût du trafic", m: ["cpm", "cpc", "ctr"] },
       { k: "vt", nom: "Ventes", m: ["cmd", "atc", "cpa"] }],
     defaut: ["sp", "roas"],
     h: !aH ? null : { bid, sans: ["atc"],
-      lib: "Par heure : la pub Meta et toutes les ventes de la caisse, en cumul depuis minuit (heure de Chicago). Les ajouts panier n'existent qu'au jour.",
-      C: (d, rows) => { const O = grCmdHeures(bid, d);
+      non: () => { const k = grCamp("tf"); return k && !k.startsWith("facebook|") ? "cette campagne n'est pas sur Meta, et seul Meta donne l'heure par heure" : ""; },
+      lib: () => grCamp("tf") ? "Par heure : la pub Meta de cette campagne et les ventes qui lui sont reliées, en cumul depuis minuit (heure de Chicago). Les ajouts panier n'existent qu'au jour."
+        : "Par heure : la pub Meta et toutes les ventes de la caisse, en cumul depuis minuit (heure de Chicago). Les ajouts panier n'existent qu'au jour.",
+      C: (d, rows, hc) => { const M = COUTS_OFFRES[bid], k = grCamp("tf"); let O = grCmdHeures(bid, d);
+        if (k) { rows = hc[k.slice(k.indexOf("|") + 1)] || [];
+          const R = tfCalcul(bid, [d], canal, T), x = R && R.camps.find(c => c.k === k), L = (x && x.lignes) || [];
+          const noms = new Set(((R && R.ventes) || []).filter(v => L.includes(prem ? v.f : v.l)).map(v => v.nom)); O = O.filter(o => noms.has(o.x.cmd)); }
         return hs => { const S = new Set(hs); let sp = 0, im = 0, cl = 0;
           for (const r of rows) if (S.has(r[0])) { sp += r[1]; im += r[2]; cl += r[3]; }
           const os = O.filter(o => S.has(o.h)), n = os.length, ca = os.reduce((s, o) => s + o.m, 0);
-          return { sp, roas: sp ? ca / sp : null, cmd: n, cpa: n ? sp / n : null,
+          let co = aC ? 0 : null; if (aC) for (const o of os) { const c = coutCommandeOffre(M, o.x.cmd, o.m); co = co == null || c.inconnue ? null : co + M.frais(o.m) + c.cout; }
+          return { sp, roas: sp ? ca / sp : null, ...(aC ? grMarge(ca, sp, co) : {}), cmd: n, cpa: n ? sp / n : null,
             cpm: im ? sp / im * 1000 : null, cpc: cl ? sp / cl : null, ctr: im ? cl / im * 100 : null }; }; } } });
   return { jours: (GRD.tf || {}).jours || [], html };
 }
@@ -3304,13 +3356,14 @@ function rendreAdsBout() {
       <div><small>CTR</small><b>${pct(x.cl, x.im)}</b></div><div><small>Ajouts</small><b>${fmt(x.atc)}</b></div>
       <div><small>Cmd</small><b>${fmt(V(x))}</b></div><div><small>CA</small><b>${eur2(CA(x))}</b></div>
       <div><small>CPA</small><b>${div(x.sp, V(x))}</b></div><div><small>ROAS</small><b>${roas(x)}</b></div></div>`;
+  const mgA = x => tfMarge(CA(x), x.sp, prem ? x.coF : x.co), esA = x => prem ? x.estF : x.est;
   const camps = R.camps.filter(c => !tfCampCoupee(c)).filter(c => c.sp || c.v || c.vF || c.s || c.lignes.some(x => ["ACTIVE", "RUNNING", "APPROVED", "IN_PROCESS", "PENDING_REVIEW", "PENDING"].includes(String(x.ss || x.st).toUpperCase())));
   const campsH = camps.map(c => `<details class="ba-c" data-bak="${echap(c.k)}" ${BA.ouv[c.k] ? "open" : ""}>
-      <summary><div class="t"><b>${echap(c.nom)}</b><small>${echap(TF_NOMS_CANAUX[c.canal] || c.canal)} · ${eur2(c.sp)} · ${fmt(V(c))} cmd · ROAS ${roas(c)}</small></div>${baStatut("", c.st)}<span class="fl">›</span></summary>
+      <summary><div class="t"><b>${echap(c.nom)}</b><small>${echap(TF_NOMS_CANAUX[c.canal] || c.canal)} · ${eur2(c.sp)} · ${fmt(V(c))} cmd · ROAS ${roas(c)}</small> ${baStatut("", c.st)}</div>${bMarge(mgA(c), esA(c))}<span class="fl">›</span></summary>
       ${c.lignes.map(x => {
         const voir = x.canal === "facebook" && /^\d{6,}$/.test(x.ad || "");
         const vm = prem ? x.vMF : x.vM;
-        return `<div class="ba-ad${voir ? " voir" : ""}" ${voir ? `data-baap="${echap(x.ad)}"` : ""}><div class="h">${voir ? '<i class="oeil">▶</i>' : ""}<b>${echap(x.nom)}</b>${vm ? `<em class="tf-meta-m">${vm} selon Meta</em>` : ""}${baStatut(x.st, x.ss)}</div>${met(x)}</div>`;
+        return `<div class="ba-ad${voir ? " voir" : ""}" ${voir ? `data-baap="${echap(x.ad)}"` : ""}><div class="h">${voir ? '<i class="oeil">▶</i>' : ""}<b>${echap(x.nom)}</b>${vm ? `<em class="tf-meta-m">${vm} selon Meta</em>` : ""}${baStatut(x.st, x.ss)}</div>${mgA(x) ? `<div style="margin-top:6px">${chipMarge(mgA(x), esA(x))} <small style="color:var(--tres-doux);font-size:11px">marge</small></div>` : ""}${met(x)}</div>`;
       }).join("")}</details>`).join("");
   const NA = R.NA, naCa = prem ? NA.caF : NA.ca, naV = prem ? NA.vF : NA.v;
   w.innerHTML = `<div class="ba-ctl">${perBarre(BA.ps)}${seg("c", [["tous", "All"], ...canauxB.map(c => [c, TF_NOMS_CANAUX[c] || c])], BA.canal)}
@@ -3358,9 +3411,9 @@ async function GR_HEURES_CHARGER(bid, d) {
   if (["localhost", "127.0.0.1"].includes(location.hostname)) return grHeuresFactices(bid, d);
   const r = await fetch(ROBOT + "?heures=" + encodeURIComponent(bid) + "&d=" + encodeURIComponent(d),
     { headers: { "x-jeton": localStorage.getItem("j") || "" }, cache: "no-store" });
-  if (!r.ok) throw new Error(r.status === 404 ? "pas de pub Meta branchée pour cette boutique" : "le robot a répondu " + r.status);
+  if (!r.ok) throw new Error(r.status === 404 ? "pas d'heure par heure pour cette boutique" : "le robot a répondu " + r.status);
   const a = await dechiffrer(await r.arrayBuffer(), localStorage.getItem("m") || "");
-  return Array.isArray(a.h) ? a.h : [];
+  return a;   // { h, hc }
 }
 function rendreAdsPer() {
   const w = $("#ads-per"); if (!w || !D) return;
