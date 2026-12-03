@@ -725,7 +725,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v73";
+const VERSION = "v74";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1278,24 +1278,23 @@ function rendreAds(dates) {
     </div>`; }).join("") : `<div class="vide-msg">Aucune diffusion sur la période.</div>`;
 }
 
+/* 03/12 : le ROAS de chaque pays (ventes Shopify ÷ pub Meta du pays) face à son BE — calcul partagé avec Rise : paysRoas() */
 function rendrePays(dates) {
-  const par = {};
-  for (const d of dates) {
-    for (const [p, v] of Object.entries((D.pays || {})[d] || {})) {
-      par[p] = par[p] || { ca: 0, n: 0, cogs: 0, frais: 0 };
-      par[p].ca += v.ca || 0; par[p].n += v.n || 0;
-      par[p].cogs += v.cogs || 0; par[p].frais += v.frais || 0;
-    }
-  }
-  const total = agreger(dates);
-  const liste = Object.entries(par).sort((a, b) => b[1].ca - a[1].ca);
-  $("#pays").innerHTML = liste.length ? liste.map(([p, v]) => `
-    <div class="ligne">
-      <div class="nom"><div class="t">${drapeau(p)} ${p}</div>
-        <small>${v.n} commande${v.n > 1 ? "s" : ""} · panier ${v.n ? eur2(v.ca / v.n) : "—"}</small></div>
-      <div class="chiffres"><b>${eur2(v.ca)}</b>
-        <small>${total.ca ? Math.round(v.ca / total.ca * 100) : 0} % du CA · <b style="color:var(--accent2)">ROAS BE ${v.ca - v.cogs - v.frais > 0 ? num(v.ca / (v.ca - v.cogs - v.frais)) : "—"}</b></small></div>
-    </div>`).join("") + `<div class="note">ROAS BE = le ROAS minimum pour être rentable dans ce pays (produits + port + frais). Le ROAS réel par pays arrive quand le robot lira la pub par pays.</div>` : `<div class="vide-msg">Aucune vente sur la période.</div>`;
+  const R = paysRoas(dates), coul = { ok: "var(--vert)", moyen: "var(--orange)", non: "var(--rouge)" };
+  const ligne = (x, nom, pc) => { const c = coul[paysRoasCl(x)];
+    return `<div class="ligne">
+      <div class="nom"><div class="t">${nom}</div>
+        <small>${x.n ? `<b>${eur2(x.ca)}</b> · ${x.n} commande${x.n > 1 ? "s" : ""}${pc ? " · " + (R.tot.ca ? Math.round(x.ca / R.tot.ca * 100) : 0) + " %" : ""}` : "aucune vente"}</small></div>
+      <div class="chiffres"><b${c ? ` style="color:${c}"` : ""}>${x.roas == null ? "ROAS —" : "ROAS " + num(x.roas)}</b>
+        <small>BE ${x.be ? num(x.be) : "—"}${R.ok ? " · pub " + eur2(x.sp) : ""}</small></div>
+    </div>`; };
+  const h = R.liste.map(x => ligne(x, x.cc === "??" ? "🌐 Pays inconnu" : drapeau(x.cc) + " " + x.cc, true)).join("")
+    + (R.autres ? ligne(R.autres, "🌐 " + R.autres.nb + " autre" + (R.autres.nb > 1 ? "s" : "") + " pays") : "")
+    + (R.nonReparti ? `<div class="ligne"><div class="nom"><div class="t">📌 Pas par pays</div><small>${R.pin >= 0.5 ? "Pinterest ne donne pas le pays" : "depuis la dernière lecture"}</small></div><div class="chiffres"><b></b><small>pub ${eur2(R.nonReparti)}</small></div></div>` : "")
+    + (R.liste.length ? ligne(R.tot, "Total") : "");
+  $("#pays").innerHTML = h ? h + `<div class="note">${R.ok
+    ? "ROAS = ventes du pays ÷ pub Meta du pays. BE = le minimum pour ne pas perdre d'argent, d'après les ventes de la période. Vert : tu gagnes · orange : tu perds un peu · rouge : tu perds. Pub par pays lue chaque heure."
+    : "Pas de ROAS : la pub par pays n'est pas encore lue pour toute la période — rien n'est estimé."}</div>` : `<div class="vide-msg">Aucune vente ni pub sur la période.</div>`;
 }
 
 function rendreProduits(dates) {
@@ -2993,6 +2992,35 @@ function grTripleFree(bid, dates, canal, prem, T) {
             cpm: im ? sp / im * 1000 : null, cpc: cl ? sp / cl : null, ctr: im ? cl / im * 100 : null }; }; } } });
   return { jours: (GRD.tf || {}).jours || [], html };
 }
+/* 03/12 (« rajoute le ROAS que je fais dessus ») — Saint Muse, pays par pays : ventes Shopify (pays de livraison) et pub
+   Meta du pays (D.payspub, lue par le Mac chaque heure). ROAS = ventes ÷ pub ; BE réel = CA ÷ (CA − produits − frais).
+   Un pays qui a dépensé SANS vendre est listé aussi. Rien n'est estimé : ce que Meta n'a pas réparti (Pinterest, la
+   dernière heure) reste à part (« reste ») ; un jour de pub sans découpe par pays → pas de ROAS (« manque »). */
+function paysRoas(dates, max) {
+  const P = (typeof D !== "undefined" && D && D.payspub) || null, can = ((D.boutiques || {}).canaux) || {}, X = {}, manque = [];
+  const de = cc => (X[cc] ||= { cc, ca: 0, n: 0, cogs: 0, frais: 0, sp: 0 });
+  let total = 0, rep = 0, pin = 0;
+  for (const d of dates) {
+    for (const cc in (D.pays || {})[d] || {}) { const v = D.pays[d][cc], x = de(cc);
+      x.ca += v.ca || 0; x.n += v.n || 0; x.cogs += v.cogs || 0; x.frais += v.frais || 0; }
+    const c = can[d] || {}, j = P && P.j && P.j[d], sp = (D.spend || {})[d] || 0;
+    total += sp; pin += c.pin || 0;
+    if (j) for (const cc in j) { de(cc).sp += j[cc]; rep += j[cc]; }
+    else if (sp - (c.pin || 0) > 0.5) manque.push(d);
+  }
+  const ok = !!(P && P.j) && !manque.length;
+  const fin = x => ({ ...x, be: x.ca - x.cogs - x.frais > 0 ? x.ca / (x.ca - x.cogs - x.frais) : null, roas: ok && x.sp >= 0.005 ? x.ca / x.sp : null });
+  const som = l => l.reduce((a, x) => { for (const k of ["ca", "n", "cogs", "frais", "sp"]) a[k] += x[k]; return a; }, { ca: 0, n: 0, cogs: 0, frais: 0, sp: 0 });
+  const L = Object.values(X).filter(x => x.ca || x.n || x.sp >= 0.005).sort((a, b) => b.ca - a.ca || b.sp - a.sp);
+  // les pays sans vente qui n'ont presque rien dépensé (moins d'un dollar) vont dans « Autres pays »
+  const gros = L.filter(x => x.n || x.ca || x.sp >= 1), vus = gros.slice(0, max || 15), reste = L.filter(x => !vus.includes(x));
+  const tot = som(L), nr = Math.max(0, total - rep);
+  return { ok, manque, maj: (P && P.maj) || null, pin, nonReparti: ok && nr >= 0.5 ? nr : 0,
+    liste: vus.map(fin), autres: reste.length ? { nb: reste.length, ...fin(som(reste)) } : null,
+    tot: fin({ ...tot, sp: Math.max(total, rep) }) };
+}
+// la couleur d'un ROAS de pays face au BE réel de ses propres ventes (sans vente : rouge dès qu'il y a de la pub)
+const paysRoasCl = x => x.roas == null ? "" : !x.ca ? "non" : !x.be ? "non" : x.roas >= x.be ? "ok" : x.roas >= x.be * 0.7 ? "moyen" : "non";
 /* >>> BOUTIQUES CALCUL */
 /* 26/11 (retour propriétaire : « je veux un calendrier, cliquer un jour et voir ce que j'ai fait
    ce jour-là, en tout puis par boutique ») : la vue All = un CALENDRIER du mois (lundi en
