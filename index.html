@@ -477,13 +477,13 @@
   /* 24/11 : « 🌐 All » dans le sélecteur de boutique = la vue Toutes les boutiques.
      Saint Muse choisi → Compta = Saint Muse seul ; All → Compta = toutes les boutiques seules. */
   body:not(.mode-all) #sec-bq{display:none}
-  body.mode-all #page-compta > :not(#sec-bq){display:none}
+  body.mode-all #page-compta > :not(#sec-bq):not(#sec-remb){display:none}
   .note-all{display:none;margin:0 0 14px;padding:10px 14px;border-radius:14px;background:var(--accent-fond);
     color:var(--doux);font-size:12.5px;line-height:1.45}
   body.mode-all .note-all{display:block}
   /* 27/11 : Romyrosia / Amysiaa choisie en haut → Compta = SON tableau de bord seul (comme Rise Studio) */
   body:not(.mode-bout) #sec-bout{display:none}
-  body.mode-bout #page-compta > :not(#sec-bout){display:none}
+  body.mode-bout #page-compta > :not(#sec-bout):not(#sec-remb){display:none}
   body.mode-bout .note-all{display:block}
   /* 30/11 : l'onglet Ads montre les pubs de la boutique choisie (Amysiaa), rien de Saint Muse */
   body:not(.mode-bout) #sec-bout-ads{display:none}
@@ -694,6 +694,12 @@
     <div id="detail"></div>
   </section>
 
+  <!-- 04/12 : les remboursements par mois (boutique choisie en haut) — calcul + écran partagés avec Rise Studio -->
+  <section id="sec-remb">
+    <h2>Remboursements <span id="remb-lib"></span></h2>
+    <div id="remb"></div>
+  </section>
+
   <section>
     <h2>Abonnements <span>coûts fixes</span></h2>
     <div id="abos"></div>
@@ -726,7 +732,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v76";
+const VERSION = "v77";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -3073,6 +3079,104 @@ function paysRoas(dates, max) {
 }
 // la couleur d'un ROAS de pays face au BE réel de ses propres ventes (sans vente : rouge dès qu'il y a de la pub)
 const paysRoasCl = x => x.roas == null ? "" : !x.ca ? "non" : !x.be ? "non" : x.roas >= x.be ? "ok" : x.roas >= x.be * 0.7 ? "moyen" : "non";
+
+/* ═══ Remboursements (04/12 : « un petit endroit où on voit les remboursements par mois, le jour, le montant, la commande »).
+   Source : D.rembourse (robot) = une ligne par commande et par jour, toutes boutiques. Saint Muse : tout l'historique (rapports
+   Shopify lus par le Mac) + les plus récents lus par le robot. Le mois = le mois où l'argent a été RENDU, pas celui de la commande. ═══ */
+let RB = { ym: null };
+const RB_MC = ["janv", "févr", "mars", "avril", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"];
+const RB_REG = new Intl.DisplayNames(["fr"], { type: "region" });
+let _rbPays = null;
+function rbPays(p) {   // « United States » (rapports Shopify) ou « US » (robot) → 🇺🇸 États-Unis
+  p = String(p || "").trim(); if (!p) return "";
+  if (!/^[A-Z]{2}$/.test(p)) {
+    if (!_rbPays) { _rbPays = {}; const en = new Intl.DisplayNames(["en"], { type: "region" }), A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      for (const a of A) for (const b of A) { const c = a + b, n = en.of(c);   // les vieux codes (DD, UK, FX…) sont écartés : pas de drapeau
+        if (n !== c && Intl.getCanonicalLocales("und-" + c)[0] === "und-" + c && !_rbPays[n.toLowerCase()]) _rbPays[n.toLowerCase()] = c; } }
+    const c = _rbPays[p.toLowerCase()]; if (!c) return p;
+    p = c;
+  }
+  return drapeau(p) + " " + RB_REG.of(p);
+}
+const rbListe = bid => (((D || {}).rembourse || {}).liste || []).filter(x => bid === "toutes" || x.b === bid);
+const rbLibMois = ym => maj1(MOIS[+ym.slice(5, 7) - 1]) + " " + ym.slice(0, 4);
+/* un mois = { ym, m (rendu), n (remboursements), ca (ventes AVANT remboursements), l } ; du 1er mois de ventes au mois en cours, sans trou */
+function rbMois(bid) {
+  const M = {}, de = ym => (M[ym] ||= { ym, m: 0, n: 0, ca: 0, l: [] }), auj = bqAujourdhui();
+  const jours = J => { for (const d in J || {}) if (d <= auj && (J[d].ca || J[d].n)) de(d.slice(0, 7)).ca += J[d].ca || 0; };
+  if (bid === "toutes" || bid === "saintmuse") jours(D.jours);
+  for (const b of ((D.boutiques || {}).liste || [])) if (!b.principale && (bid === "toutes" || bid === b.id)) jours(((D.boutiques || {}).jours || {})[b.id]);
+  for (const x of rbListe(bid)) { const m = de(x.d.slice(0, 7)); m.m += x.m; m.n++; if (!x.x) m.ca += x.m; m.l.push(x); }   // x.x = commande annulée : jamais entrée dans le CA
+  const dern = auj.slice(0, 7), prem = Object.keys(M).sort()[0] || dern, out = [];
+  for (let ym = prem; ym <= dern;) { const m = de(ym); m.l.sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0); out.push(m);
+    const d = new Date(ym + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); ym = d.toISOString().slice(0, 7); }
+  return out;
+}
+const rbPart = (m, ca) => ca > 0 && m > 0 ? (m / ca * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + "\u00a0% des ventes" : "";
+const rbNb = n => n ? n + " remboursement" + (n > 1 ? "s" : "") : "aucun remboursement";
+function rbHtml(bid, max) {
+  rbStyle();
+  if (!D.rembourse) return `<div class="vide-msg">Pas encore servi par le robot — rien d'inventé.</div>`;
+  const M = rbMois(bid), cur = M[M.length - 1], av = M[M.length - 2];
+  if (!M.some(x => x.ym === RB.ym)) RB.ym = cur.ym;
+  const i = M.findIndex(x => x.ym === RB.ym), S = M[i], deb = Math.min(i, Math.max(0, M.length - max)), vus = M.slice(deb, deb + max);
+  const tot = M.reduce((a, x) => ({ m: a.m + x.m, n: a.n + x.n, ca: a.ca + x.ca }), { m: 0, n: 0, ca: 0 });
+  const mx = Math.max(...vus.map(x => x.m), 1), nomB = id => (((D.boutiques || {}).liste || []).find(b => b.id === id) || {}).nom || id;
+  const t = (l, x) => `<div class="rb-t"><div class="l">${l}</div><div class="v">${csUsd(x.m)}</div><div class="s">${x.n ? `${x.n} <span class="lg">remboursement${x.n > 1 ? "s" : ""}</span><span class="ct">remb.</span>` : "aucun"}${x.n && rbPart(x.m, x.ca) ? "<br>" + rbPart(x.m, x.ca) : ""}</div></div>`;
+  const jj = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
+  const ligne = x => { const n = x.dc ? jj(x.dc, x.d) : null;
+    const part = x.tot > 0 ? (x.m >= x.tot * 0.97 ? "toute la commande" : Math.round(x.m / x.tot * 100) + " % de " + csUsd(x.tot)) : "";
+    const det = [rbPays(x.p), x.dc ? (n > 0 ? `commandée le ${ddmm(x.dc)}, ${n} jour${n > 1 ? "s" : ""} avant` : "commandée le même jour") : "", x.x ? "commande annulée" : ""].filter(Boolean).map(echap).join(" · ");
+    return `<div class="rb-l"><div class="j">${JOURS3[new Date(x.d + "T12:00:00Z").getUTCDay()].slice(0, 3)} <b>${ddmm(x.d)}</b></div>
+      <div class="c"><b>${echap(x.o)}</b>${bid === "toutes" ? ` <span class="rb-b">${echap(nomB(x.b))}</span>` : ""}${(x.t || []).length ? `<span class="p">${echap(x.t.join(" + "))}</span>` : ""}<small>${det}</small></div>
+      <div class="m"><b>${csUsd(x.m)}</b><small>${part}</small></div></div>`; };
+  const vieux = D.rembourse.macMaj && Date.now() - new Date(D.rembourse.macMaj) > 26 * 3600000;
+  return `<div class="rb-ts">${t(maj1(MOIS[+cur.ym.slice(5, 7) - 1]) + `<span class="lg"> · en cours</span>`, cur)}${av ? t(maj1(MOIS[+av.ym.slice(5, 7) - 1]), av) : ""}${t("En tout", tot)}</div>
+    <div class="rb-g" role="group" aria-label="Remboursements par mois">${vus.map(x => `<button data-rbm="${x.ym}" class="${x.ym === S.ym ? "sel" : ""}" title="${rbLibMois(x.ym)} : ${csUsd(x.m)} · ${rbNb(x.n)}${rbPart(x.m, x.ca) ? " · " + rbPart(x.m, x.ca) : ""}">
+      <span class="z"><span class="v">${x.m ? "$" + Math.round(x.m).toLocaleString("fr-FR") : "0"}</span><i style="height:${x.m ? Math.max(3, x.m / mx * 100).toFixed(1) : 0}%"></i></span>
+      <span class="mo">${RB_MC[+x.ym.slice(5, 7) - 1]}</span><span class="nb">${x.n || "—"}</span></button>`).join("")}</div>
+    <div class="rb-leg">$ rendus chaque mois · en dessous, le nombre de remboursements · touche un mois pour voir les commandes</div>
+    <div class="rb-tete"><button data-rbf="-1" ${i <= 0 ? "disabled" : ""} title="Mois précédent">‹</button>
+      <div><b>${rbLibMois(S.ym)}</b><small>${S.n ? csUsd(S.m) + " · " : ""}${rbNb(S.n)}${S.n && rbPart(S.m, S.ca) ? " · " + rbPart(S.m, S.ca) : ""}</small></div>
+      <button data-rbf="1" ${i >= M.length - 1 ? "disabled" : ""} title="Mois suivant">›</button></div>
+    ${S.l.map(ligne).join("") || `<div class="vide-msg">Aucun remboursement en ${MOIS[+S.ym.slice(5, 7) - 1]}.</div>`}
+    <div class="rb-leg">Source : Shopify · le jour = celui où l'argent a été rendu (heure de Houston).${vieux ? ` <b style="color:var(--rouge)">Lecture complète arrêtée depuis le ${ddmm(String(D.rembourse.macMaj).slice(0, 10))} : un remboursement sur une commande de plus de 60 jours peut manquer.</b>` : ""}</div>`;
+}
+function rbBrancher(racine, bid, refaire) {
+  racine.querySelectorAll("[data-rbm]").forEach(b => b.onclick = () => { RB.ym = b.dataset.rbm; refaire(); });
+  racine.querySelectorAll("[data-rbf]").forEach(b => b.onclick = () => { const M = rbMois(bid), i = M.findIndex(x => x.ym === RB.ym) + +b.dataset.rbf; if (M[i]) { RB.ym = M[i].ym; refaire(); } });
+}
+function rbStyle() {
+  if (document.getElementById("rb-style")) return;
+  const s = document.createElement("style"); s.id = "rb-style";
+  s.textContent = `
+  .rb-ts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
+  .rb-t{background:var(--carte2);border:1px solid var(--bord);border-radius:14px;padding:11px 12px;min-width:0}
+  .rb-t .l{font-size:12px;color:var(--doux);font-weight:600}.rb-t .v{font-size:20px;font-weight:800;letter-spacing:-.4px;margin:3px 0 2px;color:var(--texte)}
+  .rb-t .s{font-size:12px;color:var(--doux);line-height:1.4}
+  .rb-t .ct{display:none}
+  .rb-g{display:flex;align-items:stretch;justify-content:center;gap:4px}
+  .rb-g button{flex:1 1 0;max-width:104px;min-width:0;background:none;border:0;border-radius:12px;padding:8px 2px 7px;font:inherit;color:var(--doux);cursor:pointer;display:flex;flex-direction:column;align-items:center}
+  .rb-g button:hover,.rb-g button.sel{background:var(--accent-fond)}
+  .rb-g .z{height:118px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-top:18px;box-sizing:border-box;border-bottom:1px solid var(--bord)}
+  .rb-g i{display:block;width:22px;max-width:60%;flex:none;border-radius:4px 4px 0 0;background:var(--accent);opacity:.45}
+  .rb-g button.sel i{opacity:1}
+  .rb-g .v{font-size:12px;font-weight:700;color:var(--texte);margin-bottom:4px;white-space:nowrap}
+  .rb-g .mo{font-size:12px;font-weight:700;margin-top:6px}.rb-g .nb{font-size:11px;color:var(--tres-doux)}
+  .rb-g button.sel .mo{color:var(--texte)}
+  .rb-leg{font-size:11.5px;color:var(--tres-doux);margin-top:8px;line-height:1.45}
+  .rb-tete{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 4px}
+  .rb-tete div{text-align:center;min-width:0}.rb-tete b{font-size:15px}.rb-tete small{display:block;font-size:12.5px;color:var(--doux);margin-top:2px}
+  .rb-tete button{width:38px;height:38px;flex:none;border-radius:11px;border:1px solid var(--bord);background:var(--carte2);color:var(--texte);font-size:18px;line-height:1;cursor:pointer}
+  .rb-tete button:disabled{opacity:.3;cursor:default}
+  .rb-l{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--bord);font-size:14px}
+  .rb-l .j{flex:none;width:74px;color:var(--doux);font-size:13px;padding-top:1px}.rb-l .j b{color:var(--texte)}
+  .rb-l .c{flex:1;min-width:0;overflow-wrap:anywhere}.rb-l .p{margin-left:8px}.rb-l small{display:block;font-size:12px;color:var(--doux);margin-top:2px;line-height:1.4}
+  .rb-l .m{flex:none;text-align:right;max-width:34%}.rb-b{font-size:11px;font-weight:700;border:1px solid var(--bord);border-radius:999px;padding:1px 7px;color:var(--doux);white-space:nowrap}
+  @media(max-width:560px){.rb-t .lg{display:none}.rb-t .ct{display:inline}.rb-t{padding:9px 9px}.rb-t .l{font-size:11px}.rb-t .v{font-size:16px}.rb-t .s{font-size:11px}
+    .rb-l{gap:8px}.rb-l .j{width:44px;font-size:12px}.rb-l .j b{display:block;font-size:13px}.rb-l .p{display:block;margin-left:0}}`;
+  document.head.appendChild(s);
+}
 /* >>> BOUTIQUES CALCUL */
 /* 26/11 (retour propriétaire : « je veux un calendrier, cliquer un jour et voir ce que j'ai fait
    ce jour-là, en tout puis par boutique ») : la vue All = un CALENDRIER du mois (lundi en
@@ -3882,11 +3986,20 @@ function rendrePlan() {
     ${equipeHtml()}`;
 }
 
+/* 04/12 : le bloc Remboursements de Compta — la boutique choisie en haut */
+function rendreRembMois() {
+  const w = $("#remb"); if (!w || !D) return;
+  const bid = BOUT_SEL === "all" ? "toutes" : BOUT_SEL, B = ((D.boutiques || {}).liste || []).find(b => b.id === bid);
+  $("#remb-lib").textContent = "par mois · " + (bid === "toutes" ? "toutes les boutiques" : B ? B.nom : bid);
+  w.innerHTML = rbHtml(bid, 6);
+  rbBrancher(w, bid, rendreRembMois);
+}
 function rendreRemb(dates) {
-  const dans = (D.remb || []).filter(r => dates.includes(r.d));
+  rendreRembMois();
+  const dans = (D.rembourse ? rbListe("saintmuse") : D.remb || []).filter(r => dates.includes(r.d));
   $("#alerte-remb").innerHTML = dans.length
     ? `<div class="alerte-remb"><b>${dans.length} remboursement${dans.length > 1 ? "s" : ""}</b> sur la période —
-       ${dans.map(r => eur2(r.m)).join(", ")}</div>` : "";
+       ${dans.map(r => eur2(r.m) + (r.o ? ` (${echap(r.o)})` : "")).join(", ")}</div>` : "";
 }
 
 function echap(s) {
@@ -4139,7 +4252,7 @@ function organiserPages() {
   const sec = id => { const e = $("#" + id); return e ? e.closest("section") : null; };
   // 23/11 : « Toutes les boutiques » juste sous les tuiles — une section, pas un onglet de plus
   [$("#alerte-remb"), $("#hero"), document.querySelector(".tuiles"), sec("bq"),
-   sec("graph"), sec("cal"), sec("detail"), sec("abos")].forEach(el => { if (el) pc.appendChild(el); });
+   sec("graph"), sec("cal"), sec("detail"), sec("remb"), sec("abos")].forEach(el => { if (el) pc.appendChild(el); });
   [sec("cal2"), sec("meta"), sec("ads"), sec("pays"), sec("produits")].forEach(el => { if (el) pa.appendChild(el); });
   // 30/11 : plus de calendrier toujours affiché dans Ads → les boutons de période (+ 📅 en pop-up) en haut
   const sc2 = sec("cal2"); if (sc2) sc2.id = "sec-cal2";
@@ -4151,7 +4264,7 @@ function organiserPages() {
   if (!$("#sec-bout-ads")) { const s3 = document.createElement("section"); s3.id = "sec-bout-ads";
     s3.innerHTML = `<h2><span id="ba-nom">Pubs</span> <span id="ba-lib"></span></h2><div id="bout-ads"></div>`; pa.appendChild(s3); }
   if (!$("#sec-bout")) { const s2 = document.createElement("section"); s2.id = "sec-bout";
-    s2.innerHTML = `<h2><span id="bout-nom">Boutique</span> <span id="bout-lib"></span></h2><div id="bout"></div>`; pc.appendChild(s2); }
+    s2.innerHTML = `<h2><span id="bout-nom">Boutique</span> <span id="bout-lib"></span></h2><div id="bout"></div>`; pc.insertBefore(s2, $("#sec-remb")); }   // 04/12 : les remboursements restent dessous
   // en mode All, Ads et Analyse restent des chiffres Saint Muse : on le dit, rien de mélangé
   [pa, $("#page-analyse")].forEach(p => { if (p && !p.querySelector(".note-all")) {
     const n = document.createElement("div"); n.className = "note-all";
@@ -4200,6 +4313,7 @@ function appliquerBoutique(v, aller) {
   BOUT_SEL = v;
   try { localStorage.setItem("boutique", v); } catch (e) {}
   if (D && BOUT_AUTRES.includes(v)) { rendreBoutiqueSeule(); rendreAdsBout(); }
+  RB.ym = null; if (D) rendreRembMois();   // 04/12 : les remboursements de la boutique choisie, mois en cours
   if (window.suivrePages) window.suivrePages();
   if (aller) { allerPage(1); window.scrollTo({ top: 0 }); }
 }
