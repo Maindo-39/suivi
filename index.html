@@ -726,7 +726,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v75";
+const VERSION = "v76";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -3656,10 +3656,20 @@ function rendreTodo() {
    Un calendrier mensuel (semaine qui commence le lundi) avec les TÂCHES et les
    📌 RAPPELS datés dans les cases ; un jour se touche → sa liste dessous, et on
    peut ajouter les deux. Aucun chiffre d'argent ici. */
-let TBS = { an: null, mois: null, jour: null, type: "moi" };
+let TBS = { an: null, mois: null, jour: null, type: "moi", vu: null };
+/* 04/12 (comme Rise Studio) : tout ce qui est passé et pas coché — tâches ET 📌 rappels — quel que soit le
+   jour affiché. Ceux du jour affiché sont déjà dans sa liste. */
+const enRetard = (T, aujL, jourVu) => T.filter(x => (x.qui === "moi" || x.qui === "rappel")
+  && x.jour && x.jour < aujL && !x.fait && x.jour !== jourVu).sort((a, b) => a.jour.localeCompare(b.jour));
+const depuisQuand = (jour, aujL) => {
+  const n = Math.round((new Date(aujL + "T12:00:00Z") - new Date(jour + "T12:00:00Z")) / 86400000);
+  return `${JOURS3[new Date(jour + "T12:00:00Z").getUTCDay()]} ${ddmm(jour)} · ${n} jour${n > 1 ? "s" : ""} de retard`;
+};
 function rendreTB() {
   const w = $("#tb-wrap"); if (!w) return;
   const aujL = new Date().toLocaleDateString("en-CA");
+  // 04/12 : app restée ouverte la nuit → elle passe toute seule au nouveau jour
+  if (TBS.vu !== aujL) TBS = { an: null, mois: null, jour: null, type: TBS.type, vu: aujL };
   if (!TBS.jour) TBS.jour = aujL;
   if (TBS.an === null) { TBS.an = +aujL.slice(0, 4); TBS.mois = +aujL.slice(5, 7) - 1; }
   const T = D.taches || [];
@@ -3679,14 +3689,14 @@ function rendreTB() {
       ${lt.length > 2 ? `<span class="plus">+${lt.length - 2}</span>` : ""}
     </button>`;
   }
-  const duJour = T.filter(x => (x.qui === "moi" || x.qui === "rappel")
-    && (x.jour === TBS.jour || (TBS.jour === aujL && x.qui === "moi" && x.jour < aujL && !x.fait)));
+  const duJour = T.filter(x => (x.qui === "moi" || x.qui === "rappel") && x.jour === TBS.jour);
+  const retard = enRetard(T, aujL, TBS.jour);
   const nomJ = TBS.jour === aujL ? "aujourd'hui"
     : JOURS3[new Date(TBS.jour + "T12:00:00Z").getUTCDay()] + " " + ddmm(TBS.jour);
   // 26/11 (comme Rise Studio depuis le 20/11) : les 📌 rappels se COCHENT comme les tâches → barrés, pas supprimés
   const ligneJ = x => `<div class="tache ${x.fait ? "faite" : ""}">
       <input type="checkbox" data-tbid="${x.id}" ${x.fait ? "checked" : ""}>
-      <span class="edit-ok" data-edit="${x.id}" onclick="editerDepuis(this, event)">${x.qui === "rappel" ? "📌 " : ""}${liens(x.texte)}${x.qui === "moi" && x.jour < aujL && !x.fait ? ` <small style="color:var(--rouge)">· en retard</small>` : ""}</span>
+      <span class="edit-ok" data-edit="${x.id}" onclick="editerDepuis(this, event)">${x.qui === "rappel" ? "📌 " : ""}${liens(x.texte)}${x.jour < aujL && !x.fait ? ` <small style="color:var(--rouge)">· ${depuisQuand(x.jour, aujL)}</small>` : ""}</span>
       <button data-tbsuppr="${x.id}" title="Supprimer">×</button></div>`;
   w.innerHTML = `
     <div class="titre-page">Tableau de bord 🗓<small>tes tâches et tes 📌 rappels, posés sur le mois</small></div>
@@ -3701,6 +3711,7 @@ function rendreTB() {
     <div class="carte-t"><div class="ent"><b>${maj1(nomJ)}</b>
         <span>${duJour.filter(x => !x.fait && x.qui === "moi").length} à faire · ${duJour.filter(x => x.qui === "rappel" && !x.fait).length} rappel${duJour.filter(x => x.qui === "rappel" && !x.fait).length > 1 ? "s" : ""}</span></div>
       ${duJour.map(ligneJ).join("") || `<div class="vide-msg">Rien pour ${nomJ}. Ajoute une tâche ou un rappel 👇</div>`}
+      ${retard.length ? `<div class="ent" style="margin-top:14px"><b style="color:var(--rouge)">⏰ ${TBS.jour < aujL ? "Aussi en retard" : "En retard"}</b><span>${retard.length}</span></div>${retard.map(ligneJ).join("")}` : ""}
       <div class="tb-bascule">
         <button data-tbt="moi" class="${TBS.type === "moi" ? "actif" : ""}">✅ Tâche</button>
         <button data-tbt="rappel" class="${TBS.type === "rappel" ? "actif" : ""}">📌 Rappel</button>
