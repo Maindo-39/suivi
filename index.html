@@ -367,6 +367,7 @@
   .tache input[type=checkbox]:checked::after{content:"✓";color:var(--sur-accent);font-weight:900;font-size:15px}
   .tache .puce{flex:0 0 auto;font-size:20px}   /* prime sur .tache span : la puce ne s'étire pas */
   .faites-tog{background:none;border:0;color:var(--doux);font-weight:700;font-size:13px;font-family:inherit;margin-top:8px}
+  .faites-tog.on{color:var(--accent)}
   .obj-cible{text-align:center;padding:6px 0 4px}
   .obj-cible .c{font-size:64px;font-weight:900;letter-spacing:-3px;line-height:1;
                 background:linear-gradient(180deg,#ffb15c,#ff5a00);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -465,7 +466,12 @@
   .bqm-b summary small{display:block;color:var(--tres-doux);font-size:11px;font-weight:500;margin-top:1px}
   .bqm-b summary b{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .bqm-b summary .fl{color:var(--tres-doux);font-size:12px;margin-left:6px;transition:transform .2s;display:inline-block}
-  .bqm-b[open] summary .fl{transform:rotate(90deg)}
+  .bqm-b[open] summary .fl{transform:rotate(90deg);color:var(--accent)}
+  /* 05/12 (retour : « on ne voit pas quand c'est ouvert ») : tout ce qui s'ouvre au toucher montre qu'il est OUVERT —
+     l'en-tête touché passe en orange clair, et un cadre avec une barre orange à gauche relie l'en-tête à ce qu'il a ouvert. */
+  .bqm-b[open]{border-top-color:transparent;border-radius:14px;margin:8px -10px;padding:0 10px 6px 14px;box-shadow:0 0 0 1.5px var(--accent-bord),inset 4px 0 0 var(--accent)}
+  .bqm-b[open] > summary{background:var(--accent-fond);margin:0 -10px 10px -14px;padding:12px 10px 12px 14px;border-radius:14px 14px 0 0}
+  .bqm-b[open] + .bqm-b{border-top-color:transparent}
   .bqm-det{padding:0 0 10px}
   .bqm-det .ligne{font-size:13px;padding:7px 0}
   .bqm-src{font-size:10.5px;color:var(--tres-doux);line-height:1.5;margin-top:6px}
@@ -504,7 +510,10 @@
   .ba-c > summary .t{flex:1;min-width:0}.ba-c > summary .t b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ba-c > summary .t small{font-size:12px;color:var(--doux)}
   .ba-c > summary .fl{color:var(--tres-doux);transition:transform .2s;font-size:18px}
-  .ba-c[open] > summary .fl{transform:rotate(90deg)}
+  .ba-c[open] > summary .fl{transform:rotate(90deg);color:var(--accent)}
+  .ba-c[open]{border-color:var(--accent-bord);border-left:4px solid var(--accent)}
+  .ba-c[open] > summary{background:var(--accent-fond);border-bottom:1px solid var(--accent-bord);padding-left:9px}
+  .ba-c[open] > .ba-ad{padding-left:9px}
   .ba-ad{border-top:1px solid var(--bord);padding:10px 12px;background:var(--carte)}
   .ba-ad .h{display:flex;gap:8px;align-items:center;min-width:0}
   .ba-ad .h b{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -732,7 +741,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v77";
+const VERSION = "v78";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -2047,7 +2056,10 @@ function csStyle() {
   .cs-d summary .t small{display:block;font-weight:400;font-size:12px;color:var(--doux)}
   .cs-d summary .nb{font-weight:800;font-size:15px;white-space:nowrap}
   .cs-d summary .fl{color:var(--tres-doux);transition:transform .2s}
-  .cs-d[open] summary .fl{transform:rotate(90deg)}
+  .cs-d[open] summary .fl{transform:rotate(90deg);color:var(--accent)}
+  .cs-d[open]{border-top-color:transparent;border-radius:14px;margin:8px -10px;padding:0 10px 6px 14px;box-shadow:0 0 0 1.5px var(--accent-bord),inset 4px 0 0 var(--accent)}
+  .cs-d[open] > summary{background:var(--accent-fond);margin:0 -10px 10px -14px;padding:12px 10px 12px 14px;border-radius:14px 14px 0 0}
+  .cs-d[open] + .cs-d{border-top-color:transparent}
   .ic.ok{background:var(--vert-fond);color:var(--vert)}.ic.non{background:var(--rouge-fond);color:var(--rouge)}
   .ic.neutre{background:var(--grille);color:var(--doux)}.ic.moyen{background:var(--orange-fond);color:var(--orange)}
   .cs-l{padding:10px 12px;margin:0 0 8px;border-radius:14px;background:var(--fond);border:1px solid var(--bord);min-width:0}
@@ -3738,7 +3750,7 @@ function rendreTodo() {
     <div class="carte-t"><div class="seg">${Object.entries(TYPES).filter(([k]) => k !== "rappel").map(([k, [e, l]]) => `<button data-t="${k}" class="${TD.type === k ? "actif" : ""}">${e} ${l}</button>`).join("")}</div>
       <div class="ajout" style="margin-top:4px"><textarea id="todo-txt" class="todo-txt" rows="1" maxlength="300" placeholder="${{ moi: "Nouvelle tâche…", idee: "Une idée…", note: "Une note…", lien: "Colle un lien…" }[TD.type]}"></textarea><button id="todo-add" style="height:48px">Ajouter</button></div></div>
     ${carte("✅ À faire · " + nomJ, aFaire, "Rien. Ajoute ta première tâche 👆")}
-    ${faites.length ? `<button class="faites-tog" id="td-faites">${TD.faites ? "▾" : "▸"} ${faites.length} faite${faites.length > 1 ? "s" : ""}</button>${TD.faites ? carte("Faites", faites, "") : ""}` : ""}
+    ${faites.length ? `<button class="faites-tog${TD.faites ? " on" : ""}" id="td-faites">${TD.faites ? "▾" : "▸"} ${faites.length} faite${faites.length > 1 ? "s" : ""}</button>${TD.faites ? carte("Faites", faites, "") : ""}` : ""}
     ${carte("🧠 Claude te conseille", claude, "Pas de conseil en attente.")}
     ${carte("💡 Idées", T.filter(x => x.qui === "idee"), "Note tes idées ici.")}
     ${carte("📝 Notes", T.filter(x => x.qui === "note"), "Rien pour l'instant.")}
