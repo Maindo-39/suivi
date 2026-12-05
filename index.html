@@ -64,6 +64,14 @@
   .cache{display:none!important}
 
   #connexion{padding-top:11vh}
+  /* 05/12 : à l'ouverture (clés déjà là), le logo en grand qui respire et « Chargement… » en petit — comme Rise */
+  #splash{position:fixed;inset:0;z-index:60;display:grid;place-items:center}
+  #splash .in{display:flex;flex-direction:column;align-items:center;gap:18px}
+  #splash img{width:130px;height:auto;animation:ch-respire 1.8s ease-in-out infinite}
+  #splash small{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--doux)}
+  #splash small i{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent-bord);border-top-color:var(--accent);animation:ch-tourne .8s linear infinite}
+  @keyframes ch-respire{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.95);opacity:.75}}
+  @keyframes ch-tourne{to{transform:rotate(360deg)}}
   .marque{display:flex;justify-content:center;margin-bottom:22px}
   .globe{width:96px;height:auto;color:var(--texte)}
   #connexion h1{font-size:26px;font-weight:700;letter-spacing:-.5px;margin-bottom:6px}
@@ -741,7 +749,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v78";
+const VERSION = "v79";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -4211,7 +4219,7 @@ $("#btn-oublier").onclick = () => {
     $("#connexion").classList.add("cache");
     const go = () => {
       document.body.insertAdjacentHTML("beforeend",
-        '<div id="splash" style="position:fixed;inset:0;display:grid;place-items:center;color:var(--doux);font:14px system-ui,-apple-system,sans-serif">Déchiffrement…</div>');
+        '<div id="splash"><div class="in"><img src="img/chargement.png" alt=""><small><i></i>Chargement…</small></div></div>');
       entrer(j, m, true).finally(() => { const s = document.getElementById("splash"); if (s) s.remove(); });
     };
     // Verrou Face ID activé → il doit réussir avant d'ouvrir les chiffres.
