@@ -523,6 +523,12 @@
   .ba-c[open] > summary{background:var(--accent-fond);border-bottom:1px solid var(--accent-bord);padding-left:9px}
   .ba-c[open] > .ba-ad{padding-left:9px}
   .ba-ad{border-top:1px solid var(--bord);padding:10px 12px;background:var(--carte)}
+  /* 08/12 : campagne → AD SET → pubs (une ABO se lit d'un coup d'œil) */
+  .ba-set{background:var(--fond)}
+  .ba-set-s{display:block;font-size:11.5px;color:var(--doux);margin-top:3px}.ba-set-s b{color:var(--accent);font-weight:800}
+  .tf-tag{font-style:normal;font-size:9px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--accent);
+    border:1px solid var(--accent-bord);border-radius:6px;padding:1px 5px;line-height:1.4;flex:0 0 auto}
+  .ba-ad.dans-set,.ba-c[open] > .ba-ad.dans-set{padding-left:26px}
   .ba-ad .h{display:flex;gap:8px;align-items:center;min-width:0}
   .ba-ad .h b{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ba-ad.voir{cursor:pointer}.ba-ad .oeil{font-style:normal;color:var(--accent);font-size:12px}
@@ -749,7 +755,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v79";
+const VERSION = "v80";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -1267,10 +1273,15 @@ function rendreMeta(a, dates) {
       <div class="ba-ad"><div class="ba-g">
         <div><small>Ventes</small><b>${eur2(v.va)}</b></div><div><small>CPA</small><b>${v.cv ? eur2(v.sp / v.cv) : "—"}</b></div>
         <div><small>CPC</small><b>${v.cl ? eur2(v.sp / v.cl) : "—"}</b></div><div><small>CPM</small><b>${v.im ? eur2(v.sp / v.im * 1000) : "—"}</b></div></div></div>
-      ${ads.map(y => { return `<div class="ba-ad"><div class="h"><b>${echap(y.nom)}</b>${chipMarge(tfMarge(y.va, y.sp, y.co))}</div>
-        <small style="color:var(--tres-doux);font-size:11.5px">${echap(y.set)}</small>
+      ${tfGrouperSets(nom, ads.map(y => ({ ...y, v: y.cv, ca: y.va }))).map(s => { const b = tfBudgetSet("saintmuse", nom, s), bt = tfBudTxt(b);
+        // 08/12 (« ranger les pubs PAR AD SET ») : l'ad set (budget du jour si ABO, la somme de ses pubs), puis ses pubs dessous
+        return `<div class="ba-ad ba-set"><div class="h"><em class="tf-tag">Ad set</em><b>${s.nom ? echap(s.nom) : "ad set inconnu"}</b>${chipMarge(tfMarge(s.ca, s.sp, s.co))}</div>
+        <small class="ba-set-s">${bt ? `<b>${bt}</b> · ` : ""}${s.lignes.length} pub${s.lignes.length > 1 ? "s" : ""}${b && b.st && b.st !== "ACTIVE" ? " " + baStatut("", b.st) : ""}</small>
+        <div class="ba-g"><div><small>Dépense</small><b>${eur2(s.sp)}</b></div><div><small>Ventes</small><b>${Math.round(s.v)}</b></div>
+          <div><small>ROAS</small><b>${s.sp ? num(s.ca / s.sp) : "—"}</b></div><div><small>CPA</small><b>${s.v ? eur2(s.sp / s.v) : "—"}</b></div></div></div>`
+        + s.lignes.map(y => `<div class="ba-ad dans-set"><div class="h"><b>${echap(y.nom)}</b>${chipMarge(tfMarge(y.va, y.sp, y.co))}</div>
         <div class="ba-g"><div><small>Dépense</small><b>${eur2(y.sp)}</b></div><div><small>Ventes</small><b>${Math.round(y.cv)}</b></div>
-          <div><small>ROAS</small><b>${y.sp ? num(y.va / y.sp) : "—"}</b></div><div><small>CPA</small><b>${y.cv ? eur2(y.sp / y.cv) : "—"}</b></div></div></div>`; }).join("")
+          <div><small>ROAS</small><b>${y.sp ? num(y.va / y.sp) : "—"}</b></div><div><small>CPA</small><b>${y.cv ? eur2(y.sp / y.cv) : "—"}</b></div></div></div>`).join(""); }).join("")
         || `<div class="ba-ad"><small>Aucune pub n'a dépensé sur la période.</small></div>`}
     </details>`; }).join("");
   $("#meta").querySelectorAll("details[data-smk]").forEach(d => d.ontoggle = () => { SM_OUV[d.dataset.smk] = d.open; });
@@ -1687,6 +1698,7 @@ function tfCalcul(bid, dates, canal, T) {
       L[k] = { k, canal: c, ad, campId, campNom: nomCampagne(c, campId) || campNom || "campagne inconnue",
         nom: a ? a.n : ad ? "pub " + ad + " (inconnue du compte)" : (camp ? "dépense non répartie par pub" : "pub non identifiée (pas d'utm_content)"),
         st: a ? a.st : "", ss: a ? a.ss : "", pb: a ? a.pb : "", reste: !ad && !!camp,
+        gid: a && a.g ? a.g : "", set: a && a.g ? ((((cat[c] || {}).grps || {})[a.g]) || {}).n || "" : "",
         sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, s: 0, atc: 0, chk: 0, vM: 0, vMF: 0, co: 0, coF: 0, est: false, estF: false };
     }
     return L[k];
@@ -1775,6 +1787,43 @@ function tfCalcul(bid, dates, canal, T) {
   return { camps, NA, pub, tot, caShop, nShop, somme, sommeF, parJour, ventes,
     juste: Math.abs(somme - caShop) < 0.01 && Math.abs(sommeF - caShop) < 0.01 && tot.n === nShop };
 }
+/* 08/12 (« ranger les pubs PAR AD SET », web ET mobile) : campagne → ad sets → pubs. Une ABO se lit d'un coup d'œil :
+   chaque ad set a sa ligne (mêmes colonnes = la somme de SES pubs, rien d'autre) et son budget quand c'est lui qui
+   le porte. Une pub sans ad set connu tombe dans « ad set inconnu ». */
+const tfCleSet = (ck, x) => ck + "|§" + (x.gid || x.set || "");
+function tfGrouperSets(ck, lignes, V) {
+  const S = {};
+  for (const x of lignes) {
+    const k = tfCleSet(ck, x);
+    const s = S[k] ||= { k, nom: x.set || "", gid: x.gid || "", canal: x.canal, lignes: [],
+      sp: 0, im: 0, cl: 0, v: 0, ca: 0, vF: 0, caF: 0, v3: 0, vM: 0, vMF: 0, chk: 0, s: 0, atc: 0, co: 0, coF: 0, est: false, estF: false };
+    s.lignes.push(x);
+    for (const m of ["sp", "im", "cl", "v", "ca", "vF", "caF", "v3", "vM", "vMF", "chk"]) s[m] += x[m] || 0;
+    for (const m of ["s", "atc"]) s[m] = s[m] == null || x[m] == null ? null : s[m] + x[m];   // pas lu sur une pub → pas lu sur l'ad set
+    tfPlusCout(s, x);
+  }
+  const vv = V || (x => x.v);
+  return Object.values(S).sort((a, b) => vv(b) - vv(a) || b.sp - a.sp || a.nom.localeCompare(b.nom));
+}
+/* Le budget de l'ad set : Saint Muse = les ad sets lus chez Meta par le Mac chaque heure (D.smsets) ; une boutique
+   Triple Free = le catalogue Meta du robot. → { j: $/jour, t: $ au total, st: statut Meta } ; j et t null = budget
+   porté par la campagne (CBO). null = ad set pas trouvé (rien d'inventé). */
+let _smSetsC = { L: null, m: {} };
+function tfBudgetSet(bid, campNom, s) {
+  if (bid === "saintmuse") {
+    const L = (typeof D !== "undefined" && D && D.smsets && D.smsets.l) || null; if (!L || !s.nom) return null;
+    if (_smSetsC.L !== L) { _smSetsC = { L, m: {} };
+      for (const r of L) { const [, nom, camp, j, t, st] = r, z = (_smSetsC.m[camp + "|" + nom] ||= { j: null, t: null, st: "", n: 0 });
+        if (j != null) z.j = (z.j || 0) + j; if (t != null) z.t = (z.t || 0) + t; if (!z.st || st === "ACTIVE") z.st = st; z.n++; } }
+    return _smSetsC.m[campNom + "|" + s.nom] || null;
+  }
+  const T = (typeof D2 !== "undefined" && D2 && D2.triplefree) || (typeof D !== "undefined" && D && D.triplefree);
+  const g = s.gid && T ? ((((((T.cat || {})[bid] || {})[s.canal]) || {}).grps) || {})[s.gid] : null;
+  return g ? { j: g.b == null ? null : g.b, t: g.bt == null ? null : g.bt, st: g.ss || g.st || "" } : null;
+}
+// « $30/jour » — les dollars ronds sans centimes
+const tfBudTxt = b => { if (!b) return ""; const f = n => "$" + (Math.round(n) === n ? n.toLocaleString("fr-FR") : n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  return b.j != null ? f(b.j) + "/jour" : b.t != null ? f(b.t) + " au total" : ""; };
 /* 01/12 : « D'où viennent les ventes » — chaque vente de la période → SA pub (le même écran sur les deux
    apps). money = le format d'argent de l'app ; apercu = l'attribut qui ouvre l'aperçu Meta (Rise :
    data-tfapercu, mobile : data-baap). */
@@ -2064,10 +2113,7 @@ function csStyle() {
   .cs-d summary .t small{display:block;font-weight:400;font-size:12px;color:var(--doux)}
   .cs-d summary .nb{font-weight:800;font-size:15px;white-space:nowrap}
   .cs-d summary .fl{color:var(--tres-doux);transition:transform .2s}
-  .cs-d[open] summary .fl{transform:rotate(90deg);color:var(--accent)}
-  .cs-d[open]{border-top-color:transparent;border-radius:14px;margin:8px -10px;padding:0 10px 6px 14px;box-shadow:0 0 0 1.5px var(--accent-bord),inset 4px 0 0 var(--accent)}
-  .cs-d[open] > summary{background:var(--accent-fond);margin:0 -10px 10px -14px;padding:12px 10px 12px 14px;border-radius:14px 14px 0 0}
-  .cs-d[open] + .cs-d{border-top-color:transparent}
+  .cs-d[open] summary .fl{transform:rotate(90deg)}
   .ic.ok{background:var(--vert-fond);color:var(--vert)}.ic.non{background:var(--rouge-fond);color:var(--rouge)}
   .ic.neutre{background:var(--grille);color:var(--doux)}.ic.moyen{background:var(--orange-fond);color:var(--orange)}
   .cs-l{padding:10px 12px;margin:0 0 8px;border-radius:14px;background:var(--fond);border:1px solid var(--bord);min-width:0}
@@ -3484,11 +3530,15 @@ function rendreAdsBout() {
   const camps = R.camps.filter(c => !tfCampCoupee(c)).filter(c => c.sp || c.v || c.vF || c.s || c.lignes.some(x => ["ACTIVE", "RUNNING", "APPROVED", "IN_PROCESS", "PENDING_REVIEW", "PENDING"].includes(String(x.ss || x.st).toUpperCase())));
   const campsH = camps.map(c => `<details class="ba-c" data-bak="${echap(c.k)}" ${BA.ouv[c.k] ? "open" : ""}>
       <summary><div class="t"><b>${echap(c.nom)}</b><small>${echap(TF_NOMS_CANAUX[c.canal] || c.canal)} · ${eur2(c.sp)} · ${fmt(V(c))} cmd · ROAS ${roas(c)}</small> ${baStatut("", c.st)}</div>${bMarge(mgA(c), esA(c))}<span class="fl">›</span></summary>
-      ${c.lignes.map(x => {
+      ${tfGrouperSets(c.k, c.lignes, V).map(s => { const b = tfBudgetSet(B.id, c.nom, s), bt = tfBudTxt(b);
+        // 08/12 (« ranger les pubs PAR AD SET ») : l'ad set (budget du jour si ABO, la somme de ses pubs), puis ses pubs dessous
+        return `<div class="ba-ad ba-set"><div class="h"><em class="tf-tag">Ad set</em><b>${s.nom ? echap(s.nom) : "ad set inconnu"}</b>${b && b.st && b.st !== "ACTIVE" ? baStatut("", b.st) : ""}</div>
+        <small class="ba-set-s">${bt ? `<b>${bt}</b> · ` : ""}${s.lignes.length} pub${s.lignes.length > 1 ? "s" : ""}</small>${mgA(s) ? `<div style="margin-top:6px">${chipMarge(mgA(s), esA(s))} <small style="color:var(--tres-doux);font-size:11px">marge</small></div>` : ""}${met(s)}</div>`
+        + s.lignes.map(x => {
         const voir = x.canal === "facebook" && /^\d{6,}$/.test(x.ad || "");
         const vm = prem ? x.vMF : x.vM;
-        return `<div class="ba-ad${voir ? " voir" : ""}" ${voir ? `data-baap="${echap(x.ad)}"` : ""}><div class="h">${voir ? '<i class="oeil">▶</i>' : ""}<b>${echap(x.nom)}</b>${vm ? `<em class="tf-meta-m">${vm} selon Meta</em>` : ""}${baStatut(x.st, x.ss)}</div>${mgA(x) ? `<div style="margin-top:6px">${chipMarge(mgA(x), esA(x))} <small style="color:var(--tres-doux);font-size:11px">marge</small></div>` : ""}${met(x)}</div>`;
-      }).join("")}</details>`).join("");
+        return `<div class="ba-ad dans-set${voir ? " voir" : ""}" ${voir ? `data-baap="${echap(x.ad)}"` : ""}><div class="h">${voir ? '<i class="oeil">▶</i>' : ""}<b>${echap(x.nom)}</b>${vm ? `<em class="tf-meta-m">${vm} selon Meta</em>` : ""}${baStatut(x.st, x.ss)}</div>${mgA(x) ? `<div style="margin-top:6px">${chipMarge(mgA(x), esA(x))} <small style="color:var(--tres-doux);font-size:11px">marge</small></div>` : ""}${met(x)}</div>`;
+      }).join(""); }).join("")}</details>`).join("");
   const NA = R.NA, naCa = prem ? NA.caF : NA.ca, naV = prem ? NA.vF : NA.v;
   w.innerHTML = `<div class="ba-ctl">${perBarre(BA.ps)}${seg("c", [["tous", "All"], ...canauxB.map(c => [c, TF_NOMS_CANAUX[c] || c])], BA.canal)}
       ${seg("a", [["dernier", "Dernier clic"], ["premier", "Premier clic"]], BA.attr)}</div>
