@@ -756,7 +756,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v84";
+const VERSION = "v85";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -3292,7 +3292,7 @@ function fblDonnees(bid) {
     o.prods = Object.keys(nb).sort((a, b) => (actifs.has(b) - actifs.has(a)) || nb[b] - nb[a]);
     o.prod = o.prods.includes(FBL.prod[bid]) ? FBL.prod[bid] : o.prods[0] || "";
     o.boucle = B && (!B.produit || B.produit === o.prod) ? B : null;
-    o.creas = C.l.filter(l => l[2] === o.prod).map(l => ({ k: l[0], nom: l[1], deb: l[3], sp: l[4], va: l[5], cv: l[6] }));
+    o.creas = C.l.filter(l => l[2] === o.prod).map(l => ({ k: l[0], nom: l[1], deb: l[3], sp: l[4], va: l[5], cv: l[6], der: l[7] || "" }));
     o.cMaj = (F.c || {}).maj;
     // qui porte : la dépense par pub des 7 derniers jours pleins, campagnes en ligne du produit
     for (const camp of act) {
@@ -3319,8 +3319,8 @@ function fblDonnees(bid) {
     const m = {};
     for (const z of A.vie) {
       if (!z.ad) continue;
-      const k = fblCle(z.nom), c = (m[k] ||= { k, nom: fblDec(z.nom), deb: "", sp: 0, va: 0, cv: 0, ad: z.ad, canal: z.canal });
-      c.sp += z.sp; c.va += z.va; c.cv += z.cv; if (z.deb && (!c.deb || z.deb < c.deb)) c.deb = z.deb;
+      const k = fblCle(z.nom), c = (m[k] ||= { k, nom: fblDec(z.nom), deb: "", der: "", sp: 0, va: 0, cv: 0, ad: z.ad, canal: z.canal });
+      c.sp += z.sp; c.va += z.va; c.cv += z.cv; if (z.deb && (!c.deb || z.deb < c.deb)) c.deb = z.deb; if ((z.der || "") > c.der) c.der = z.der;
     }
     o.creas = Object.values(m).filter(c => c.deb);
     const der = {}, st = {};
@@ -3558,7 +3558,10 @@ function fblHtml(bid, opts) {
       // statuts ne comptent qu'à partir de la 1re dépense (sinon une pub validée mais pas lancée passerait « pas servi »)
       const st = !L.some(c => c) ? ["att", "pas encore lancé"]
         : g ? ["ok", g + " sur " + n + " gagne"]
-        : n && L.every(c => c && c.sp >= FBL_MIN && c.st === "p") ? ["ko", "perdu"]
+        // 09/12 (Analyse Ads, feedback.json regles.pari_perdu — « la semaine décide ») : perdu = TOUTES ses pubs ≥ 25 $,
+        // sous le seuil ET diffusées au moins 7 jours (1re → dernière dépense) ; sinon « pas assez de données ».
+        // Le compteur, lui, ne change pas : une créa ≥ 25 $ sous le seuil reste « perdante » dans les chiffres par mois.
+        : n && L.every(c => c && c.sp >= FBL_MIN && c.st === "p" && c.deb && c.der && fblJours(c.der, c.deb) + 1 >= 7) ? ["ko", "perdu"]
         : age >= 14 && L.every(c => !c || c.sp < FBL_MIN) ? ["att", "pas servi"] : ["att", "pas assez de données"];
       return `<div class="fbl-pari"><div class="t"><span class="bt">${echap(p.batch || "")}${p.date ? " · " + ddmm(p.date) : ""} · ${n} créa${n > 1 ? "s" : ""}</span><span class="fbl-st ${st[0]}">${st[1]}</span></div>
         <div class="q">${echap(p.pari || "")}</div>${p.lecon ? `<div class="r" title="${echap(p.lecon)}">${echap(p.lecon)}</div>` : ""}</div>`; }).join("")}</div>`
