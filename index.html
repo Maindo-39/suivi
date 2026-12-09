@@ -653,6 +653,7 @@
       <div class="val" id="t-roas"></div><div class="det" id="t-roas-d"></div></div>
     <div class="tuile"><div class="lib">Dépensé</div>
       <div class="val" id="t-spend"></div><div class="det" id="t-spend-d"></div></div>
+    <div id="t-tip" style="grid-column:1/-1;display:contents"></div>
   </div>
 
   <div class="pin-credit" id="pin-credit" hidden></div>
@@ -756,7 +757,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v86";
+const VERSION = "v87";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -954,6 +955,7 @@ function rendre() {
   $("#t-roas-d").innerHTML = a.be ? `seuil ${num(a.be)}` : "&nbsp;";
   $("#t-spend").textContent = eur(a.spend);
   $("#t-spend-d").innerHTML = delta(a.spend, p.spend) || "&nbsp;";
+  { const tp = $("#t-tip"); if (tp) tp.innerHTML = tipHtml(dates); }   // 09/12 : pourboires des dates choisies
 
   // Crédit Pinterest : tant qu'il n'est pas dépassé, une étoile sur « Dépensé »
   // et un bandeau rappellent que les dépenses Pinterest sont encore offertes
@@ -3602,6 +3604,43 @@ function fblBrancher(w, refaire) {
     const z = document.createElement("div"); z.className = "fbl-zoom";
     z.innerHTML = `<div><img src="${b.getAttribute("src") || ""}" alt=""><div>${echap(b.dataset.fblzoom)}</div></div>`;
     z.onclick = () => z.remove(); document.body.appendChild(z); });
+}
+
+/* ═══ 09/12 — Les pourboires (page de paiement Saint Muse, ouverts le 04/12) ═══
+   Sa décision : ils RESTENT dans le CA (« je vais les recevoir ») et se voient À PART sur le tableau
+   de bord, pour les dates choisies dans le calendrier. D.jours[d].tip vient du robot (Shopify,
+   totalTipReceived). Shopify, lui, les laisse hors de « Total sales » : d'où l'écart avec son CA. */
+const TIP_DEBUT = "2026-12-04";
+function tipStyle() {
+  if (document.getElementById("tip-style")) return;
+  const st = document.createElement("style"); st.id = "tip-style";
+  st.textContent = `
+  .tip-l{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-top:12px;padding:10px 14px;
+    border:1px solid var(--bord);border-radius:14px;background:var(--carte);font-size:13px;color:var(--doux)}
+  .tip-t{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--doux)}
+  .tip-v{font-size:16px;font-weight:800;color:var(--texte);font-variant-numeric:tabular-nums}
+  .tip-n{font-size:11.5px;color:var(--tres-doux);margin-left:auto}
+  .tip-j{flex-basis:100%;font-size:12px;color:var(--doux);line-height:1.6}
+  .tip-j b{color:var(--texte);font-weight:700;font-variant-numeric:tabular-nums}
+  .tip-j span{white-space:nowrap}
+  .tuiles .tip-l{grid-column:1/-1;margin-top:0}`;
+  document.head.appendChild(st);
+}
+function tipHtml(dates) {
+  const ds = (dates || []).slice().sort(); if (!ds.length) return "";
+  tipStyle();
+  const J = (typeof D !== "undefined" && D && D.jours) || {};
+  const jj = d => d.slice(8, 10) + "/" + d.slice(5, 7);
+  const usd = n => "$" + n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const par = ds.map(d => [d, +((J[d] || {}).tip || 0)]).filter(x => x[1] > 0);
+  const tot = par.reduce((s, x) => s + x[1], 0);
+  const lib = ds.length === 1 ? "le " + jj(ds[0]) : "du " + jj(ds[0]) + " au " + jj(ds[ds.length - 1]);
+  const note = ds[ds.length - 1] < TIP_DEBUT ? "ouverts le " + jj(TIP_DEBUT) : "compris dans le CA";
+  const det = ds.length < 2 || !par.length ? ""
+    : par.length <= 7 ? par.map(([d, v]) => `<span>${jj(d)} <b>${usd(v)}</b></span>`).join(" · ")
+    : par.length + " jours avec pourboires";
+  return `<div class="tip-l"><span class="tip-t">Pourboires</span><span class="tip-d">${lib}</span>`
+    + `<b class="tip-v">${usd(tot)}</b><span class="tip-n">${note}</span>${det ? `<div class="tip-j">${det}</div>` : ""}</div>`;
 }
 /* >>> BOUTIQUES CALCUL */
 /* 26/11 (retour propriétaire : « je veux un calendrier, cliquer un jour et voir ce que j'ai fait
