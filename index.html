@@ -215,6 +215,7 @@
   h2 span{color:var(--tres-doux);font-weight:600;text-transform:none;letter-spacing:0;
           text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+  .fbl-titre{font-size:21px;font-weight:800;color:var(--texte);margin:28px 4px 12px;letter-spacing:-.3px}
   .graph{width:100%;height:120px;display:block;overflow:visible}
   .legende{display:flex;gap:14px;font-size:11px;color:var(--tres-doux);margin-top:9px}
   .legende i{display:inline-block;width:9px;height:2px;vertical-align:middle;margin-right:5px}
@@ -504,7 +505,7 @@
   #sec-cal2{display:none}
   .ads-per-lib{font-size:12px;font-weight:700;color:var(--doux);text-transform:uppercase;letter-spacing:.04em;margin:4px 4px 8px}
   .ads-per-lib span{color:var(--tres-doux);font-weight:600;text-transform:none;letter-spacing:0}
-  body.mode-bout #page-ads > :not(#sec-bout-ads){display:none}
+  body.mode-bout #page-ads > :not(#sec-bout-ads):not(#sec-fbl){display:none}   /* 09/12 : la Feedback loop suit la boutique choisie */
   .cs-h2{margin:4px 4px 12px}
   .ba-ctl{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
   .ba-alerte{font-size:12.5px;color:var(--doux);background:var(--orange-fond);border:1px solid var(--orange-bord);border-radius:12px;padding:8px 10px;margin:0 0 10px}
@@ -755,7 +756,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v82";
+const VERSION = "v83";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -988,6 +989,7 @@ function rendre() {
   rendreToutesBoutiques();
   rendreBoutiqueSeule();   // 27/11 : Romyrosia / Amysiaa (si choisie en haut)
   rendreAdsBout();         // 30/11 : les pubs de la boutique choisie (onglet Ads)
+  rendreFblM();            // 09/12 : la Feedback loop (boutique choisie ; Saint Muse en mode All)
   rendreCaisseM();         // 30/11 : la Caisse d'Amysiaa (calcul + écran partagés avec Rise Studio)
   rendreRemb(dates);
   rendreSemaine();
@@ -3243,6 +3245,354 @@ function rbStyle() {
     .rb-l{gap:8px}.rb-l .j{width:44px;font-size:12px}.rb-l .j b{display:block;font-size:13px}.rb-l .p{display:block;margin-left:0}}`;
   document.head.appendChild(s);
 }
+
+/* ═══ 09/12 (brief Analyse Ads, validé par le propriétaire : « trop de textes, c'est incompréhensible »,
+   « à partir du moment que je ne m'en sers pas, c'est qu'il y a un problème ») — la Feedback loop VISUELLE.
+   Le MÊME écran dans Rise (Triple Free › Feedback loop) et sur le téléphone (page Triple Free), pour chaque boutique :
+   0 la boucle · 1 l'alerte · 2 cette semaine on fait · 3 le compteur · 4 qui porte le compte ·
+   5 la recette des gagnantes · 6 nos paris · 7 à qui Meta montre nos pubs · (Rise : l'ancienne liste, repliée).
+   Données : D.fbl (Mac → robot, lecture seule) = c : chaque créa avec sa dépense et ses ventes TW sur sa vie ;
+   a : l'audience Meta (campagnes actives, 30 j, âge / sexe) ; b : Analyses Ads/<boutique>/feedback.json.
+   Saint Muse : la dépense par pub du jour = D.ads (Triple Whale) ; Amysiaa : notre suivi (tfAdsBoutique).
+   Une créa = un nom d'ad exact (sans « – Copy »), ses copies additionnées. Gagnante = ≥ 25 $ ET ROAS vie ≥ le seuil
+   (celui du feedback.json, sinon celui de la boutique) ; perdante = ≥ 25 $ sous le seuil ; pas servie = < 25 $.
+   Rien d'inventé : un bloc sans donnée = la tuile vide. ═══ */
+const FBL_MIN = 25;
+const FBL_MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const FBL_MOIS_L = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+let FBL = { prod: {}, aud: {} };
+const fblDec = n => String(n || "").replace(/&amp;/g, "&").replace(/&#0?39;|&#x27;/g, "'").replace(/&quot;/g, '"');
+const fblCle = n => fblDec(n).replace(/\s*[–-]\s*copy.*$/i, "").replace(/\s*-\s*Classy\s*$/, "").replace(/\s+/g, " ").trim().toLowerCase();
+const fblPc = x => Math.round(x * 100) + " %";
+const fblPc1 = x => (x * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %";
+const fblUsd = x => "$" + Math.round(x || 0).toLocaleString("fr-FR");
+const fblVide = t => `<div class="fbl-vide">${t}</div>`;
+const fblJours = (a, b) => Math.round((Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 864e5);
+// Saint Muse : une campagne EN LIGNE = elle a dépensé ces 3 derniers jours ET (si Meta est lu) un de ses ad sets est ACTIVE
+function fblCampsActivesSM() {
+  const t = toutesLesDates().slice(-3), dep = new Set();
+  for (const d of t) for (const a of ((D.ads || {})[d] || [])) if (a.sp > 0) dep.add(fblDec(a.camp));
+  const L = D.smsets && Array.isArray(D.smsets.l) ? D.smsets.l : null;
+  if (!L) return dep;
+  const act = new Set(L.filter(x => String(x[5] || "").toUpperCase() === "ACTIVE").map(x => fblDec(x[2])));
+  return new Set([...dep].filter(c => act.has(c)));
+}
+function fblStatut(c, seuil) { return !c ? "x" : c.sp < FBL_MIN ? "n" : !seuil ? "x" : c.va / c.sp >= seuil ? "g" : "p"; }
+/* tout ce que l'écran montre, pour une boutique (et un produit chez Saint Muse) */
+function fblDonnees(bid) {
+  const F = (D && D.fbl) || {}, B = ((F.b || {}).d || {})[bid] || null, auj = bqAujourdhui();
+  const fin = joursFinis(), j7 = fin.slice(-7);
+  const o = { bid, auj, boucle: null, creas: [], parCle: {}, porteurs: [], aud: [], prods: [], prod: "", seuil: null, seuilSrc: "", j7 };
+  if (bid === "saintmuse") {
+    const C = (F.c || {}).d;
+    if (!C || !Array.isArray(C.l)) return o;
+    const camps = C.camps || {}, act = fblCampsActivesSM();
+    const nb = {}; for (const l of C.l) nb[l[2]] = (nb[l[2]] || 0) + 1;
+    const actifs = new Set([...act].map(c => camps[c]).filter(Boolean));
+    o.prods = Object.keys(nb).sort((a, b) => (actifs.has(b) - actifs.has(a)) || nb[b] - nb[a]);
+    o.prod = o.prods.includes(FBL.prod[bid]) ? FBL.prod[bid] : o.prods[0] || "";
+    o.boucle = B && (!B.produit || B.produit === o.prod) ? B : null;
+    o.creas = C.l.filter(l => l[2] === o.prod).map(l => ({ k: l[0], nom: l[1], deb: l[3], sp: l[4], va: l[5], cv: l[6] }));
+    o.cMaj = (F.c || {}).maj;
+    // qui porte : la dépense par pub des 7 derniers jours pleins, campagnes en ligne du produit
+    for (const camp of act) {
+      if (camps[camp] !== o.prod) continue;
+      const m = {};
+      for (const d of j7) for (const a of ((D.ads || {})[d] || [])) {
+        if (fblDec(a.camp) !== camp || !(a.sp > 0)) continue;
+        const k = fblCle(a.nom); (m[k] ||= { k, nom: fblDec(a.nom), sp: 0 }).sp += a.sp;
+      }
+      const pubs = Object.values(m).sort((x, y) => y.sp - x.sp), tot = pubs.reduce((s, x) => s + x.sp, 0);
+      if (tot > 0) o.porteurs.push({ nom: camp, tot, pubs });
+    }
+    o.aud = (((F.a || {}).d || {}).camps || []).filter(c => c.produit === o.prod);
+    o.seuil = o.boucle && o.boucle.seuil && o.boucle.seuil.valeur ? +o.boucle.seuil.valeur : null;
+    o.seuilSrc = o.seuil ? "fixé par Analyse Ads" : "";
+    if (!o.seuil) { const a = agreger(fin.slice(-30)); o.seuil = (a && a.be) || null; o.seuilSrc = "seuil de la boutique, 30 jours"; }
+  } else {
+    const A = tfAdsBoutique(bid);
+    const Lb = (((D.boutiques || {}).liste) || []).find(x => x.id === bid);
+    o.prod = (B && B.produit) || (Lb && Lb.nom) || bid; o.boucle = B;
+    if (!A) return o;
+    const m = {};
+    for (const z of A.vie) {
+      if (!z.ad) continue;
+      const k = fblCle(z.nom), c = (m[k] ||= { k, nom: fblDec(z.nom), deb: "", sp: 0, va: 0, cv: 0, ad: z.ad, canal: z.canal });
+      c.sp += z.sp; c.va += z.va; c.cv += z.cv; if (z.deb && (!c.deb || z.deb < c.deb)) c.deb = z.deb;
+    }
+    o.creas = Object.values(m).filter(c => c.deb);
+    const der = {}, st = {};
+    for (const d of Object.keys(A.jours).sort()) for (const r of A.jours[d]) if (r.sp > 0) { der[r.camp] = d; st[r.camp] = String(r.stc || "").toUpperCase(); }
+    const lim = plusJours(auj, -2);
+    for (const camp of Object.keys(der)) {
+      if (der[camp] < lim || (st[camp] && st[camp] !== "ACTIVE")) continue;
+      const mm = {};
+      for (const d of j7) for (const r of (A.jours[d] || [])) {
+        if (r.camp !== camp || !(r.sp > 0) || !r.ad) continue;
+        const k = fblCle(r.nom); (mm[k] ||= { k, nom: fblDec(r.nom), sp: 0 }).sp += r.sp;
+      }
+      const pubs = Object.values(mm).sort((x, y) => y.sp - x.sp), tot = pubs.reduce((s, x) => s + x.sp, 0);
+      if (tot > 0) o.porteurs.push({ nom: camp, tot, pubs });
+    }
+    o.seuil = B && B.seuil && B.seuil.valeur ? +B.seuil.valeur : null;
+    o.seuilSrc = o.seuil ? "fixé par Analyse Ads" : "";
+    if (!o.seuil) { const J = ((D.boutiques || {}).jours || {})[bid] || {}; o.seuil = (aggBoutique(J, fin.slice(-30), bid) || {}).seuil || null; o.seuilSrc = "seuil de la boutique, 30 jours"; }
+  }
+  for (const c of o.creas) { c.st = fblStatut(c, o.seuil); o.parCle[c.k] = c; }
+  o.porteurs.sort((a, b) => b.tot - a.tot);
+  return o;
+}
+function fblStyle() {
+  if (document.getElementById("fbl-style")) return;
+  const st = document.createElement("style"); st.id = "fbl-style";
+  st.textContent = `
+  .fbl{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .fbl section{margin:0}
+  .fbl section h2{flex-wrap:wrap;justify-content:flex-start;align-items:baseline}
+  .fbl section h2 span{white-space:normal;text-align:left;overflow:visible}
+  .fbl-tete{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+  .fbl-tete .sous{color:var(--doux);font-size:13.5px}
+  .fbl-pp{display:flex;flex-wrap:wrap;gap:6px}
+  .fbl-pp button{border:1px solid var(--bord);background:var(--carte);color:var(--texte);border-radius:999px;padding:6px 13px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .fbl-pp button.actif{background:var(--accent);border-color:var(--accent);color:#fff}
+  .fbl-boucle{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .fbl-et{display:flex;align-items:center;gap:8px;background:var(--carte);border:1px solid var(--bord);border-radius:999px;padding:7px 14px 7px 7px;font-weight:650;font-size:14px}
+  .fbl-et b{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:13px;flex:none}
+  .fbl-et small{display:block;font-weight:400;color:var(--doux);font-size:11.5px;line-height:1.15}
+  .fbl-fl{color:var(--tres-doux);font-size:18px}
+  .fbl-alerte{display:flex;gap:12px;align-items:center;background:var(--accent-fond);border:1px solid var(--accent-bord);border-radius:18px;padding:13px 16px;font-weight:650;color:var(--texte);font-size:14px}
+  .fbl-alerte .ic{font-size:20px}
+  .fbl-faire{display:flex;gap:13px;padding:13px 0;border-top:1px solid var(--bord);cursor:pointer}
+  .fbl-faire:first-of-type{border-top:0;padding-top:2px}
+  .fbl-case{width:22px;height:22px;border:2px solid var(--accent);border-radius:7px;flex:none;margin-top:1px;display:grid;place-items:center;color:#fff;font-size:14px;font-weight:800}
+  .fbl-faire.fait .fbl-case{background:var(--vert);border-color:var(--vert)}
+  .fbl-faire.fait .a{text-decoration:line-through;color:var(--doux)}
+  .fbl-faire .a{font-weight:650;color:var(--texte);font-size:14.5px}
+  .fbl-faire .p{color:var(--doux);font-size:13px;margin-top:2px}
+  .fbl-tuiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:20px}
+  .fbl-tu{background:var(--carte2);border:1px solid var(--bord);border-radius:16px;padding:13px}
+  .fbl-tu .v{font-size:28px;font-weight:800;letter-spacing:-.5px;color:var(--texte);line-height:1.15}
+  .fbl-tu .l{font-size:12.5px;color:var(--doux);line-height:1.3;margin-top:2px}
+  .fbl-tu.rouge .v{color:var(--rouge)} .fbl-tu.vert .v{color:var(--vert)}
+  .fbl-mois{display:flex;gap:10px;align-items:flex-end;height:180px;padding:0 2px}
+  .fbl-mb{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;min-width:0}
+  .fbl-mv{font-size:12px;color:var(--doux);font-weight:600}
+  .fbl-col{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center}
+  .fbl-tot{width:72%;max-width:46px;min-height:3px;background:var(--tres-doux);opacity:.9;border-radius:8px 8px 4px 4px;display:flex;align-items:flex-end;overflow:hidden}
+  .fbl-win{width:100%;background:var(--vert)}
+  .fbl-mg{font-size:12px;color:var(--vert);font-weight:800;margin-top:4px}
+  .fbl-ml{font-size:12px;color:var(--doux)}
+  .fbl-leg{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--doux);margin-top:10px}
+  .fbl-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .fbl-camp{margin-top:4px}
+  .fbl-camp + .fbl-camp{margin-top:18px;padding-top:16px;border-top:1px solid var(--bord)}
+  .fbl-camp .t{font-weight:700;color:var(--texte);font-size:13.5px}
+  .fbl-camp .t span{font-weight:400;color:var(--doux);font-size:12.5px}
+  .fbl-pile{display:flex;height:44px;border-radius:14px;overflow:hidden;margin:8px 0 10px;gap:2px;background:var(--carte)}
+  .fbl-pile div{display:flex;align-items:center;padding:0 10px;font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;min-width:0}
+  .fbl-pl{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:12.5px;color:var(--doux)}
+  .fbl-pl i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .fbl-pl b{color:var(--texte);font-weight:650}
+  .fbl-matw{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}
+  .fbl-mat{border-collapse:separate;border-spacing:0;min-width:100%}
+  .fbl-mat th{font-weight:500;padding:0 3px 10px;vertical-align:bottom;position:relative;min-width:62px}
+  .fbl-mat th .vg{width:58px;height:74px;object-fit:cover;border-radius:11px;display:block;margin:0 auto;background:var(--carte2);border:1px solid var(--bord)}
+  .fbl-mat th span.vg{display:grid;place-items:center;font-size:20px;color:var(--tres-doux)}
+  .fbl-mat th [data-voir],.fbl-mat th [data-fblzoom],.fbl-mat th [data-tfapercu]{cursor:zoom-in}
+  .fbl-pt{position:absolute;top:4px;right:6px;width:13px;height:13px;border-radius:50%;border:2px solid #fff}
+  .fbl-pt.g{background:var(--vert)} .fbl-pt.p{background:var(--rouge)} .fbl-pt.n,.fbl-pt.x{background:var(--tres-doux)}
+  .fbl-cn{font-size:11.5px;margin-top:6px;text-align:center;color:var(--texte);max-width:70px;margin-left:auto;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fbl-cs{font-size:11px;text-align:center;font-weight:700}
+  .fbl-cs.g{color:var(--vert)} .fbl-cs.p{color:var(--rouge)} .fbl-cs.n,.fbl-cs.x{color:var(--doux)}
+  .fbl-mat td{text-align:center;padding:9px 3px;border-top:1px solid var(--bord)}
+  .fbl-mat td.ing{text-align:left;font-weight:650;min-width:150px;padding-right:10px;color:var(--texte);font-size:13.5px;position:sticky;left:0;background:var(--carte);z-index:1}
+  .fbl-mat td.ing .vd{display:none;margin-top:4px}
+  .fbl-mat .fbl-sep{border-left:1px dashed var(--tres-doux)}
+  .fbl-mat i.on,.fbl-mat i.off{display:inline-block;width:18px;height:18px;border-radius:50%}
+  .fbl-mat i.on{background:var(--texte)} .fbl-mat i.off{border:2px solid var(--tres-doux)}
+  .fbl .vd{display:inline-block;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+  .fbl .vd.ok{background:var(--vert-fond);color:var(--vert)}
+  .fbl .vd.gris{background:var(--carte2);color:var(--doux);border:1px solid var(--bord)}
+  .fbl-note{font-size:12.5px;color:var(--doux);margin-top:12px}
+  .fbl-paris{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .fbl-pari{background:var(--carte2);border:1px solid var(--bord);border-radius:16px;padding:13px}
+  .fbl-pari .t{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+  .fbl-pari .bt{font-size:12px;color:var(--doux)}
+  .fbl-st{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+  .fbl-st.ok{background:var(--vert-fond);color:var(--vert)} .fbl-st.ko{background:var(--rouge-fond);color:var(--rouge)}
+  .fbl-st.att{background:var(--carte);color:var(--doux);border:1px solid var(--bord)}
+  .fbl-pari .q{font-weight:650;margin-bottom:5px;color:var(--texte);font-size:14px}
+  .fbl-pari .r{font-size:13px;color:var(--doux);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .fbl-att{margin-top:10px;display:flex;align-items:center;gap:12px;background:var(--carte2);border:1px dashed var(--accent-bord);border-radius:16px;padding:11px 14px;color:var(--texte);font-size:13.5px}
+  .fbl-att b{font-size:26px;color:var(--accent)}
+  .fbl-ar,.fbl-ent{display:grid;grid-template-columns:52px minmax(0,1fr) 54px 54px;gap:10px;align-items:center}
+  .fbl-ar{padding:6px 8px;border-radius:12px}
+  .fbl-ar.poche{outline:2px dashed var(--accent-bord);outline-offset:-2px;background:var(--accent-fond)}
+  .fbl-ent{font-size:11.5px;color:var(--doux);padding:0 8px 4px}
+  .fbl-al{font-weight:650;font-size:13.5px;color:var(--texte)}
+  .fbl-at{height:14px;background:var(--carte2);border-radius:7px;overflow:hidden;border:1px solid var(--bord)}
+  .fbl-at div{height:100%;background:var(--doux);border-radius:7px}
+  .fbl-ap{font-size:13px;color:var(--doux);text-align:right}
+  .fbl-roas{font-size:12.5px;font-weight:700;text-align:center;padding:3px 0;border-radius:999px;background:var(--carte2);color:var(--doux)}
+  .fbl-roas.bon{background:var(--vert-fond);color:var(--vert)}
+  .fbl-sexe{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .fbl-sexe span{background:var(--carte2);border:1px solid var(--bord);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--texte)}
+  .fbl-vide{background:var(--carte2);border:1px dashed var(--bord);border-radius:14px;padding:16px;color:var(--doux);font-size:13px;text-align:center}
+  .fbl-anc{background:var(--carte);border:1px solid var(--bord);border-radius:20px;padding:16px 20px}
+  .fbl-anc > summary{cursor:pointer;font-weight:700;color:var(--texte)}
+  .fbl-zoom{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;display:grid;place-items:center;padding:20px}
+  .fbl-zoom img{max-width:92vw;max-height:80vh;border-radius:16px}
+  .fbl-zoom div{color:#fff;text-align:center;margin-top:10px;font-weight:600}
+  @media(min-width:760px){.fbl-mat .vdc{display:table-cell}}
+  @media(max-width:759px){.fbl-mat .vdc{display:none}.fbl-mat td.ing .vd{display:inline-block}
+    .fbl-tuiles{grid-template-columns:repeat(2,minmax(0,1fr))}.fbl-paris{grid-template-columns:1fr}.fbl-mois{gap:4px;height:160px}
+    .fbl-tu .v{font-size:24px}.fbl-fl{display:none}
+    .fbl-boucle{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    .fbl-mat th{min-width:46px;padding:0 1px 8px}.fbl-mat th .vg{width:42px;height:54px;border-radius:9px}.fbl-cn{font-size:10.5px;max-width:48px}.fbl-cs{font-size:10px}.fbl-pt{width:11px;height:11px;right:2px}
+    .fbl-mat td{padding:8px 1px}.fbl-mat td.ing{min-width:104px;max-width:118px;font-size:12.5px;padding-right:6px}.fbl-mat i.on,.fbl-mat i.off{width:15px;height:15px}.fbl .vd{font-size:11px;padding:3px 8px}.fbl-et{font-size:13px;border-radius:14px;padding:6px 8px 6px 6px}.fbl-et small{font-size:11px}}`;
+  document.head.appendChild(st);
+}
+/* opts : ancien (Rise : l'ancienne liste Evolve, repliée en bas) · vig(c) → html d'une vignette quand le feedback.json
+   n'en donne pas · voir(nom, c) → attributs du clic qui ouvre la créa (Rise : la visionneuse ; téléphone : agrandir) */
+function fblHtml(bid, opts) {
+  opts = opts || {}; fblStyle();
+  const o = fblDonnees(bid), B = o.boucle, auj = o.auj, S = o.seuil;
+  const nomB = bid === "saintmuse" ? "Saint Muse" : ((((D.boutiques || {}).liste) || []).find(x => x.id === bid) || {}).nom || bid;
+  const sec = (t, s, corps) => `<section><h2>${t}${s ? ` <span>${s}</span>` : ""}</h2>${corps}</section>`;
+  let h = `<div class="fbl" data-fblb="${echap(bid)}">`;
+  // ── en-tête : le produit (pastilles chez Saint Muse) ──
+  h += `<div class="fbl-tete"><div class="sous"><b style="color:var(--texte)">${echap(o.prod || nomB)}</b>${o.prod && o.prod !== nomB ? " · " + echap(nomB) : ""} — ce qu'on apprend de nos pubs, et ce qu'on fait ensuite.</div>
+    ${o.prods.length > 1 ? `<div class="fbl-pp">${o.prods.map(p => `<button data-fblp="${echap(p)}" class="${p === o.prod ? "actif" : ""}">${echap(p)}</button>`).join("")}</div>` : ""}</div>`;
+  // ── 0. la boucle ──
+  h += `<div class="fbl-boucle">
+    <div class="fbl-et"><b>1</b><span>Parier<small>une phrase avant la créa</small></span></div><span class="fbl-fl">→</span>
+    <div class="fbl-et"><b>2</b><span>Tester<small>Meta dépense</small></span></div><span class="fbl-fl">→</span>
+    <div class="fbl-et"><b>3</b><span>Juger<small>gagne · perd · pas servie</small></span></div><span class="fbl-fl">→</span>
+    <div class="fbl-et"><b>4</b><span>Apprendre<small>la recette, les prochaines créas</small></span></div><span class="fbl-fl">↺</span></div>`;
+  // ── 1. l'alerte (seulement s'il y a un danger) ──
+  const al = [];
+  for (const c of o.porteurs) { const p = c.pubs[0]; if (p && p.sp / c.tot > 0.5) al.push(`${echap(p.nom)} porte ${fblPc(p.sp / c.tot)} de la dépense de ${echap(c.nom)}`); }
+  const n30 = o.creas.filter(c => c.deb >= plusJours(auj, -29)).length;
+  // seulement pour un produit qui tourne (une campagne en ligne) : un produit en pause n'a pas à lancer de créas
+  if (o.creas.length && o.porteurs.length && n30 < 10) al.push(`seulement ${n30} nouvelle${n30 > 1 ? "s" : ""} créa${n30 > 1 ? "s" : ""} lancée${n30 > 1 ? "s" : ""} en 30 jours`);
+  if (al.length) h += `<div class="fbl-alerte"><span class="ic">⚠️</span><span>${al.map((x, i) => i || !x.startsWith("seulement") ? x : "S" + x.slice(1)).join(" · ")}.</span></div>`;
+  // ── 2. cette semaine on fait ──
+  const AF = B && Array.isArray(B.a_faire) ? B.a_faire.slice(0, 3) : [];
+  h += sec("Cette semaine on fait", AF.length ? `proposé par l'analyse du dimanche${B.maj ? " (" + ddmm(B.maj) + ")" : ""} · c'est toi qui décides` : "",
+    AF.length ? AF.map((x, i) => { const cle = "fbl-fait|" + bid + "|" + (B.maj || "") + "|" + i, f = localStorage.getItem(cle) === "1";
+      return `<div class="fbl-faire${f ? " fait" : ""}" data-fblf="${echap(cle)}"><span class="fbl-case">${f ? "✓" : ""}</span><div><div class="a">${echap(x.action || "")}</div>${x.pourquoi ? `<div class="p">${echap(x.pourquoi)}</div>` : ""}</div></div>`; }).join("")
+      : fblVide("Pas encore d'actions pour " + echap(o.prod || nomB) + " : elles viennent de l'analyse du dimanche (feedback.json d'Analyse Ads)."));
+  // ── 3. le compteur ──
+  if (!o.creas.length) h += sec("Le compteur", "", fblVide("Pas encore de créa lue pour " + echap(o.prod || nomB) + "."));
+  else {
+    const m0 = (() => { const y = +auj.slice(0, 4), m = +auj.slice(5, 7); return m === 1 ? (y - 1) + "-12-01" : y + "-" + String(m - 1).padStart(2, "0") + "-01"; })();
+    const neuves = o.creas.filter(c => c.deb >= m0), gN = neuves.filter(c => c.st === "g").length;
+    const gT = o.creas.filter(c => c.st === "g").length, nS = o.creas.filter(c => c.st === "n").length;
+    const M = {}; for (const c of o.creas) { const k = c.deb.slice(0, 7), z = (M[k] ||= { n: 0, g: 0, p: 0, s: 0 }); z.n++; z[c.st === "g" ? "g" : c.st === "p" ? "p" : "s"]++; }
+    const ks = []; { let k = Object.keys(M).sort()[0]; while (k && k <= auj.slice(0, 7)) { ks.push(k); const y = +k.slice(0, 4), m = +k.slice(5, 7); k = m === 12 ? (y + 1) + "-01" : y + "-" + String(m + 1).padStart(2, "0"); } }
+    const max = Math.max(1, ...ks.map(k => (M[k] || {}).n || 0)), rec = ks.reduce((a, k) => ((M[k] || {}).n || 0) > ((M[a] || {}).n || 0) ? k : a, ks[0]);
+    const libM = k => FBL_MOIS[+k.slice(5, 7) - 1];
+    const tu = (cl, v, l) => `<div class="fbl-tu ${cl}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+    h += sec("Le compteur", `combien de créas on lance, combien gagnent · gagnante = au moins ${FBL_MIN} $ dépensés et ROAS vie ≥ ${S ? num(S) : "—"} (${echap(o.seuilSrc)})`,
+      `<div class="fbl-tuiles">
+        ${tu(neuves.length < 10 ? "rouge" : "", neuves.length, `nouvelles créas depuis le 1er ${FBL_MOIS_L[+m0.slice(5, 7) - 1]}${rec ? `<br>(record : ${FBL_MOIS_L[+rec.slice(5, 7) - 1]}, ${M[rec].n})` : ""}`)}
+        ${tu(gN ? "vert" : "", S ? gN : "—", `gagnante${gN > 1 ? "s" : ""} parmi elles`)}
+        ${tu("", S ? fblPc(gT / o.creas.length) : "—", `taux de réussite depuis ${FBL_MOIS_L[+ks[0].slice(5, 7) - 1]}<br>(${gT} sur ${o.creas.length})`)}
+        ${tu(nS / o.creas.length >= 0.5 ? "rouge" : "", fblPc(nS / o.creas.length), `jamais servies par Meta<br>(moins de ${FBL_MIN} $)`)}
+      </div>
+      <div class="fbl-mois">${ks.map(k => { const z = M[k] || { n: 0, g: 0, p: 0, s: 0 };
+        return `<div class="fbl-mb" title="${libM(k)} : ${z.n} lancée${z.n > 1 ? "s" : ""} · ${z.g} gagnante${z.g > 1 ? "s" : ""} · ${z.p} perdante${z.p > 1 ? "s" : ""} · ${z.s} pas servie${z.s > 1 ? "s" : ""}">
+          <div class="fbl-mv">${z.n}</div><div class="fbl-col"><div class="fbl-tot" style="height:${(z.n / max * 100).toFixed(1)}%">${z.n ? `<div class="fbl-win" style="height:${(z.g / z.n * 100).toFixed(1)}%"></div>` : ""}</div></div>
+          <div class="fbl-mg">${z.g}</div><div class="fbl-ml">${libM(k)}</div></div>`; }).join("")}</div>
+      <div class="fbl-leg"><span><i style="background:var(--tres-doux)"></i>créas lancées dans le mois</span><span><i style="background:var(--vert)"></i>dont gagnantes</span></div>`);
+  }
+  // ── 4. qui porte le compte ──
+  const coul = ["#3b342b", "#6f675a", "#a39a89", "#cfc7b8"], txt = ["#fff", "#fff", "#fff", "#4a4337"];
+  const per = o.j7.length ? `${ddmm(o.j7[0])} → ${ddmm(o.j7[o.j7.length - 1])}` : "";
+  h += sec("Qui porte le compte", `les campagnes en ligne · les 7 derniers jours pleins (${per}) · part de la dépense`,
+    o.porteurs.length ? o.porteurs.map(c => {
+      const segs = []; let reste = 0, nR = 0;
+      c.pubs.forEach((p, i) => { if (i < 3 && p.sp / c.tot >= 0.03) segs.push(p); else { reste += p.sp; nR++; } });
+      if (nR) segs.push({ nom: nR + " autre" + (nR > 1 ? "s" : ""), sp: reste, autres: true });
+      return `<div class="fbl-camp"><div class="t">${echap(c.nom)} <span>· ${fblUsd(c.tot)} sur 7 jours</span></div>
+        <div class="fbl-pile">${segs.map((p, i) => { const f = p.sp / c.tot, j = p.autres ? 3 : i;
+          return `<div style="flex:${f.toFixed(4)} 1 0;background:${coul[j]};color:${txt[j]}" title="${echap(p.nom)} · ${fblPc1(f)} · ${fblUsd(p.sp)}">${f >= 0.14 ? echap(p.nom) + " · " : ""}${f >= 0.06 ? fblPc(f) : ""}</div>`; }).join("")}</div>
+        <div class="fbl-pl">${segs.map((p, i) => { const cr = p.autres ? null : o.parCle[p.k], j = p.autres ? 3 : i;
+          return `<span><i style="background:${coul[j]}"></i><b>${echap(p.nom)}</b> · ${fblPc1(p.sp / c.tot)}${cr && cr.deb ? ` · lancée le ${ddmm(cr.deb)} (${fblJours(auj, cr.deb)} j)` : ""}</span>`; }).join("")}</div></div>`; }).join("")
+      : fblVide("Aucune campagne en ligne n'a dépensé ces 7 derniers jours."));
+  // ── 5. la recette des gagnantes ──
+  const ING = B && Array.isArray(B.ingredients) ? B.ingredients : [], ADS = B && B.ads ? Object.keys(B.ads) : [];
+  if (!ING.length || !ADS.length) h += sec("La recette des gagnantes", "", fblVide("Pas encore de grille d'ingrédients pour " + echap(o.prod || nomB) + " : elle vient de l'analyse du dimanche."));
+  else {
+    const ordre = { g: 0, p: 1, n: 2, x: 3 }, cols = ADS.map(nom => { const c = o.parCle[fblCle(nom)]; return { nom, c, st: c ? c.st : "x" }; })
+      .sort((a, b) => ordre[a.st] - ordre[b.st]);
+    const G = cols.filter(x => x.st === "g"), O = cols.filter(x => x.st !== "g");
+    const a = (x, id) => (B.ads[x.nom] || {})[id] === true, fr = (L, id) => L.length ? L.filter(x => a(x, id)).length / L.length : 0;
+    const verd = {};
+    for (const i of ING) verd[i.id] = cols.every(x => a(x, i.id)) ? ["gris", "ne départage pas"]
+      : G.length && fr(G, i.id) >= 0.75 && (!O.length || fr(O, i.id) < 0.5) ? ["ok", "fait la différence"] : ["gris", "pas décisive"];
+    const LIB = { g: "Gagne", p: "Perd", n: "Pas servie", x: "pas trouvée" };
+    const iSep = cols.findIndex(x => x.st !== "g");
+    const court = n => fblDec(n).replace(/\s*-\s*B#\d+\s*$/i, "").replace(/\s*-\s*Classy\s*$/, "");
+    const vg = x => { const b64 = (B.vign || {})[x.nom], v = opts.voir ? opts.voir(x.nom, x.c) : `data-fblzoom="${echap(x.nom)}"`;
+      return b64 ? `<img class="vg" src="${b64}" alt="" ${v}>` : opts.vig ? opts.vig(x.nom, x.c, v) : `<span class="vg">🎞</span>`; };
+    const dec = ING.filter(i => verd[i.id][0] === "ok");
+    const pasAssez = dec.length ? cols.filter(x => x.st === "p" && dec.every(i => a(x, i.id))) : [];
+    h += sec("La recette des gagnantes", "ce qu'on voit dans les pubs (posé par l'analyse du dimanche) · ● = présent",
+      `<div class="fbl-matw"><table class="fbl-mat"><tr><th></th>${cols.map((x, k) => `<th class="${k === iSep && k > 0 ? "fbl-sep" : ""}">${vg(x)}<span class="fbl-pt ${x.st}"></span><div class="fbl-cn" title="${echap(x.nom)}">${echap(court(x.nom))}</div><div class="fbl-cs ${x.st}">${LIB[x.st]}</div></th>`).join("")}<th class="vdc"></th></tr>
+      ${ING.map(i => `<tr><td class="ing">${echap(i.nom)}<br><span class="vd ${verd[i.id][0]}">${verd[i.id][1]}</span></td>${cols.map((x, k) => `<td class="${k === iSep && k > 0 ? "fbl-sep" : ""}"><i class="${a(x, i.id) ? "on" : "off"}"></i></td>`).join("")}<td class="vdc"><span class="vd ${verd[i.id][0]}">${verd[i.id][1]}</span></td></tr>`).join("")}</table></div>
+      ${pasAssez.length ? `<div class="fbl-note">Nécessaire, pas suffisant : ${pasAssez.map(x => echap(court(x.nom)) + " (ROAS vie " + num(x.c.va / x.c.sp) + ")").join(", ")} ${pasAssez.length > 1 ? "ont" : "a"} ${dec.length > 1 ? "ces ingrédients" : "cet ingrédient"} et perd${pasAssez.length > 1 ? "ent" : ""}.</div>` : ""}`);
+  }
+  // ── 6. nos paris ──
+  const PA = B && Array.isArray(B.paris) ? B.paris : [];
+  const EA = B && B.en_attente && B.en_attente.nombre > 0 ? B.en_attente : null;
+  h += sec("Nos paris", "chaque batch = un pari écrit en une phrase avant de le produire, puis ce qu'il a donné",
+    (PA.length ? `<div class="fbl-paris">${PA.slice().sort((x, y) => String(y.date || "").localeCompare(String(x.date || ""))).map(p => {
+      const L = (p.ads || []).map(n => o.parCle[fblCle(n)] || null), n = L.length, g = L.filter(c => c && c.st === "g").length;
+      const age = p.date ? fblJours(auj, p.date) : 0;
+      const st = g ? ["ok", g + " sur " + n + " gagne"]
+        : n && L.every(c => c && c.sp >= FBL_MIN && c.st === "p") ? ["ko", "perdu"]
+        : age >= 14 && L.every(c => !c || c.sp < FBL_MIN) ? ["att", "pas servi"] : ["att", "pas assez de données"];
+      return `<div class="fbl-pari"><div class="t"><span class="bt">${echap(p.batch || "")}${p.date ? " · " + ddmm(p.date) : ""} · ${n} créa${n > 1 ? "s" : ""}</span><span class="fbl-st ${st[0]}">${st[1]}</span></div>
+        <div class="q">${echap(p.pari || "")}</div>${p.lecon ? `<div class="r" title="${echap(p.lecon)}">${echap(p.lecon)}</div>` : ""}</div>`; }).join("")}</div>`
+      : fblVide("Pas encore de pari écrit pour " + echap(o.prod || nomB) + " : Créa Strat en ajoute un à chaque batch validé."))
+    + (EA ? `<div class="fbl-att"><b>${EA.nombre}</b><span>créa${EA.nombre > 1 ? "s" : ""} validée${EA.nombre > 1 ? "s" : ""} attend${EA.nombre > 1 ? "ent" : ""} d'être lancée${EA.nombre > 1 ? "s" : ""}${EA.detail ? ` (${echap(EA.detail)})` : ""}</span></div>` : ""));
+  // ── 7. à qui Meta montre nos pubs ──
+  if (!o.aud.length) h += sec("À qui Meta montre nos pubs", "", fblVide(bid === "saintmuse" ? "Pas de lecture Meta par âge pour les campagnes en ligne de " + echap(o.prod) + "." : "Pas encore de lecture Meta par âge pour " + echap(nomB) + "."));
+  else {
+    const auds = o.aud.slice().sort((x, y) => y.age.reduce((s, r) => s + r[1], 0) - x.age.reduce((s, r) => s + r[1], 0));
+    const A = auds.find(c => c.id === FBL.aud[bid]) || auds[0];
+    const tot = A.age.reduce((s, r) => s + r[1], 0), vaT = A.age.reduce((s, r) => s + r[3], 0), moy = tot ? vaT / tot : 0;
+    const rows = A.age.filter(r => r[1] > 0 && !/unknown/i.test(r[0])).sort((x, y) => x[0].localeCompare(y[0]));
+    const mx = Math.max(...rows.map(r => r[1]), 1);
+    const cand = rows.filter(r => tot && r[1] / tot < 0.10 && r[2] >= 1 && r[3] / r[1] > moy).sort((x, y) => y[3] / y[1] - x[3] / x[1])[0];
+    const G2 = { female: "Femmes", male: "Hommes" };
+    h += sec("À qui Meta montre nos pubs", `${A.du && A.au ? ddmm(A.du) + " → " + ddmm(A.au) : "30 jours"} · part de la dépense et ROAS selon Meta (la seule source par âge) · vert = au-dessus de la moyenne de la campagne (${num(moy)}) · en pointillé : une poche à tester`,
+      `${auds.length > 1 ? `<div class="fbl-pp" style="margin-bottom:12px">${auds.map(c => `<button data-fbla="${echap(c.id)}" class="${c === A ? "actif" : ""}">${echap(c.nom)}</button>`).join("")}</div>` : `<div class="fbl-camp" style="margin:0 0 10px"><div class="t">${echap(A.nom)} <span>· ${fblUsd(tot)} sur 30 jours</span></div></div>`}
+      <div class="fbl-ent"><span>Âge</span><span>Part de la dépense</span><span style="text-align:right">%</span><span style="text-align:center">ROAS</span></div>
+      ${rows.map(r => { const ro = r[3] / r[1];
+        return `<div class="fbl-ar${r === cand ? " poche" : ""}" title="${echap(r[0])} · ${fblUsd(r[1])} dépensés · ${Math.round(r[2])} achat${r[2] > 1 ? "s" : ""} selon Meta"><span class="fbl-al">${echap(r[0])}</span><div class="fbl-at"><div style="width:${(r[1] / mx * 100).toFixed(1)}%"></div></div><span class="fbl-ap">${fblPc1(r[1] / tot)}</span><span class="fbl-roas${ro > moy ? " bon" : ""}">${num(ro)}</span></div>`; }).join("")}
+      <div class="fbl-sexe">${(A.genre || []).filter(r => G2[r[0]] && r[1] > 0).sort((x, y) => y[1] - x[1]).map(r => { const tg = A.genre.reduce((s, x) => s + x[1], 0);
+        return `<span>${G2[r[0]]} · ${fblPc(r[1] / tg)} · ROAS ${num(r[3] / r[1])}</span>`; }).join("")}</div>
+      ${cand ? `<div class="fbl-note">Poche à tester : les ${echap(cand[0])} ans — ${fblPc1(cand[1] / tot)} de la dépense, ROAS ${num(cand[3] / cand[1])} sur ${Math.round(cand[2])} achat${cand[2] > 1 ? "s" : ""} (petit échantillon).</div>` : ""}`);
+  }
+  // ── 8. (Rise) l'ancienne liste, repliée ──
+  if (opts.ancien) h += `<details class="fbl-anc"><summary>Le détail pub par pub (labels Evolve, comme avant)</summary><div style="margin-top:14px">${opts.ancien}</div></details>`;
+  return h + `</div>`;
+}
+/* les clics : produit, campagne (audience), case « fait », agrandir une vignette (téléphone) */
+function fblBrancher(w, refaire) {
+  const r = w.querySelector(".fbl"); if (!r) return; const bid = r.dataset.fblb;
+  r.querySelectorAll("[data-fblp]").forEach(b => b.onclick = () => { FBL.prod[bid] = b.dataset.fblp; refaire(); });
+  r.querySelectorAll("[data-fbla]").forEach(b => b.onclick = () => { FBL.aud[bid] = b.dataset.fbla; refaire(); });
+  r.querySelectorAll("[data-fblf]").forEach(b => b.onclick = () => { const k = b.dataset.fblf, f = localStorage.getItem(k) === "1";
+    if (f) localStorage.removeItem(k); else localStorage.setItem(k, "1");
+    b.classList.toggle("fait", !f); b.querySelector(".fbl-case").textContent = f ? "" : "✓"; });
+  r.querySelectorAll("[data-fblzoom]").forEach(b => b.onclick = e => { e.stopPropagation();
+    const z = document.createElement("div"); z.className = "fbl-zoom";
+    z.innerHTML = `<div><img src="${b.getAttribute("src") || ""}" alt=""><div>${echap(b.dataset.fblzoom)}</div></div>`;
+    z.onclick = () => z.remove(); document.body.appendChild(z); });
+}
 /* >>> BOUTIQUES CALCUL */
 /* 26/11 (retour propriétaire : « je veux un calendrier, cliquer un jour et voir ce que j'ai fait
    ce jour-là, en tout puis par boutique ») : la vue All = un CALENDRIER du mois (lundi en
@@ -3488,6 +3838,18 @@ function baStatut(st, ss) {
     PENDING_REVIEW: ["en revue Meta", "moyen"], DISAPPROVED: ["refusée", "non"], WITH_ISSUES: ["problème", "non"], DELETED: ["supprimée", ""],
     COMPLETED: ["terminée", ""] }[s] || [s.toLowerCase(), ""];
   return `<span class="ba-chip ${m[1]}">${m[0]}</span>`;
+}
+/* 09/12 : la Feedback loop visuelle — le calcul ET l'écran sont dans le code partagé (fblHtml / fblBrancher) */
+function rendreFblM() {
+  const s = $("#sec-fbl"), w = $("#fbl-m"); if (!s || !w || !D) return;
+  const bid = BOUT_AUTRES.includes(BOUT_SEL) ? BOUT_SEL : "saintmuse";
+  const L = (((D.boutiques || {}).liste) || []).find(x => x.id === bid), T = D.triplefree;
+  // une boutique sans compte pub branché (Romyrosia) : pas de feedback loop à montrer
+  const sansPub = bid !== "saintmuse" && !(((T && T.liste) || []).some(x => x.id === bid));
+  s.style.display = sansPub ? "none" : ""; if (sansPub) return;
+  if (s.parentNode && s.parentNode.lastElementChild !== s) s.parentNode.appendChild(s);   // toujours tout en bas de la page
+  w.innerHTML = fblHtml(bid);
+  fblBrancher(w, rendreFblM);
 }
 function rendreAdsBout() {
   const w = $("#bout-ads"); if (!w || !BOUT_AUTRES.includes(BOUT_SEL) || !D) return;
@@ -4333,6 +4695,9 @@ function organiserPages() {
   // 30/11 : les pubs de la boutique choisie (Amysiaa) — une section de la page Ads
   if (!$("#sec-bout-ads")) { const s3 = document.createElement("section"); s3.id = "sec-bout-ads";
     s3.innerHTML = `<h2><span id="ba-nom">Pubs</span> <span id="ba-lib"></span></h2><div id="bout-ads"></div>`; pa.appendChild(s3); }
+  // 09/12 : la Feedback loop visuelle (même écran que Rise : fblHtml), tout en bas de la page Triple Free
+  if (!$("#sec-fbl")) { const s4 = document.createElement("div"); s4.id = "sec-fbl";
+    s4.innerHTML = `<div class="fbl-titre">🔁 Feedback loop</div><div id="fbl-m"></div>`; pa.appendChild(s4); }
   if (!$("#sec-bout")) { const s2 = document.createElement("section"); s2.id = "sec-bout";
     s2.innerHTML = `<h2><span id="bout-nom">Boutique</span> <span id="bout-lib"></span></h2><div id="bout"></div>`; pc.insertBefore(s2, $("#sec-remb")); }   // 04/12 : les remboursements restent dessous
   // en mode All, Ads et Analyse restent des chiffres Saint Muse : on le dit, rien de mélangé
@@ -4383,6 +4748,7 @@ function appliquerBoutique(v, aller) {
   BOUT_SEL = v;
   try { localStorage.setItem("boutique", v); } catch (e) {}
   if (D && BOUT_AUTRES.includes(v)) { rendreBoutiqueSeule(); rendreAdsBout(); }
+  if (D) rendreFblM();
   RB.ym = null; if (D) rendreRembMois();   // 04/12 : les remboursements de la boutique choisie, mois en cours
   if (window.suivrePages) window.suivrePages();
   if (aller) { allerPage(1); window.scrollTo({ top: 0 }); }
