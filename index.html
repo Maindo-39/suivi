@@ -756,7 +756,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v83";
+const VERSION = "v84";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -3306,9 +3306,11 @@ function fblDonnees(bid) {
       if (tot > 0) o.porteurs.push({ nom: camp, tot, pubs });
     }
     o.aud = (((F.a || {}).d || {}).camps || []).filter(c => c.produit === o.prod);
-    o.seuil = o.boucle && o.boucle.seuil && o.boucle.seuil.valeur ? +o.boucle.seuil.valeur : null;
+    // 09/12 (Analyse Ads) : seuil FIXE par boutique (feedback.json « seuil », pour tous ses produits) — une case porte sur
+    // toute la vie d'une pub, elle ne doit pas changer d'un jour à l'autre ; sans lui, le seuil du jour (beBlended)
+    o.seuil = B && B.seuil && B.seuil.valeur ? +B.seuil.valeur : null;
     o.seuilSrc = o.seuil ? "fixé par Analyse Ads" : "";
-    if (!o.seuil) { const a = agreger(fin.slice(-30)); o.seuil = (a && a.be) || null; o.seuilSrc = "seuil de la boutique, 30 jours"; }
+    if (!o.seuil) { const a = agreger(fin.slice(-30)); o.seuil = (a && a.be) || null; o.seuilSrc = "seuil du jour"; }
   } else {
     const A = tfAdsBoutique(bid);
     const Lb = (((D.boutiques || {}).liste) || []).find(x => x.id === bid);
@@ -3336,7 +3338,7 @@ function fblDonnees(bid) {
     }
     o.seuil = B && B.seuil && B.seuil.valeur ? +B.seuil.valeur : null;
     o.seuilSrc = o.seuil ? "fixé par Analyse Ads" : "";
-    if (!o.seuil) { const J = ((D.boutiques || {}).jours || {})[bid] || {}; o.seuil = (aggBoutique(J, fin.slice(-30), bid) || {}).seuil || null; o.seuilSrc = "seuil de la boutique, 30 jours"; }
+    if (!o.seuil) { const J = ((D.boutiques || {}).jours || {})[bid] || {}; o.seuil = (aggBoutique(J, fin.slice(-30), bid) || {}).seuil || null; o.seuilSrc = "seuil du jour"; }
   }
   for (const c of o.creas) { c.st = fblStatut(c, o.seuil); o.parCle[c.k] = c; }
   o.porteurs.sort((a, b) => b.tot - a.tot);
@@ -3425,6 +3427,7 @@ function fblStyle() {
   .fbl-pari .r{font-size:13px;color:var(--doux);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .fbl-att{margin-top:10px;display:flex;align-items:center;gap:12px;background:var(--carte2);border:1px dashed var(--accent-bord);border-radius:16px;padding:11px 14px;color:var(--texte);font-size:13.5px}
   .fbl-att b{font-size:26px;color:var(--accent)}
+  .fbl-att small{display:block;color:var(--doux);font-size:12.5px;margin-top:2px}
   .fbl-ar,.fbl-ent{display:grid;grid-template-columns:52px minmax(0,1fr) 54px 54px;gap:10px;align-items:center}
   .fbl-ar{padding:6px 8px;border-radius:12px}
   .fbl-ar.poche{outline:2px dashed var(--accent-bord);outline-offset:-2px;background:var(--accent-fond)}
@@ -3493,7 +3496,7 @@ function fblHtml(bid, opts) {
     const max = Math.max(1, ...ks.map(k => (M[k] || {}).n || 0)), rec = ks.reduce((a, k) => ((M[k] || {}).n || 0) > ((M[a] || {}).n || 0) ? k : a, ks[0]);
     const libM = k => FBL_MOIS[+k.slice(5, 7) - 1];
     const tu = (cl, v, l) => `<div class="fbl-tu ${cl}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
-    h += sec("Le compteur", `combien de créas on lance, combien gagnent · gagnante = au moins ${FBL_MIN} $ dépensés et ROAS vie ≥ ${S ? num(S) : "—"} (${echap(o.seuilSrc)})`,
+    h += sec("Le compteur", `combien de créas on lance, combien gagnent · gagnante = au moins ${FBL_MIN} $ dépensés et rentable sur sa vie`,
       `<div class="fbl-tuiles">
         ${tu(neuves.length < 10 ? "rouge" : "", neuves.length, `nouvelles créas depuis le 1er ${FBL_MOIS_L[+m0.slice(5, 7) - 1]}${rec ? `<br>(record : ${FBL_MOIS_L[+rec.slice(5, 7) - 1]}, ${M[rec].n})` : ""}`)}
         ${tu(gN ? "vert" : "", S ? gN : "—", `gagnante${gN > 1 ? "s" : ""} parmi elles`)}
@@ -3504,7 +3507,8 @@ function fblHtml(bid, opts) {
         return `<div class="fbl-mb" title="${libM(k)} : ${z.n} lancée${z.n > 1 ? "s" : ""} · ${z.g} gagnante${z.g > 1 ? "s" : ""} · ${z.p} perdante${z.p > 1 ? "s" : ""} · ${z.s} pas servie${z.s > 1 ? "s" : ""}">
           <div class="fbl-mv">${z.n}</div><div class="fbl-col"><div class="fbl-tot" style="height:${(z.n / max * 100).toFixed(1)}%">${z.n ? `<div class="fbl-win" style="height:${(z.g / z.n * 100).toFixed(1)}%"></div>` : ""}</div></div>
           <div class="fbl-mg">${z.g}</div><div class="fbl-ml">${libM(k)}</div></div>`; }).join("")}</div>
-      <div class="fbl-leg"><span><i style="background:var(--tres-doux)"></i>créas lancées dans le mois</span><span><i style="background:var(--vert)"></i>dont gagnantes</span></div>`);
+      <div class="fbl-leg"><span><i style="background:var(--tres-doux)"></i>créas lancées dans le mois</span><span><i style="background:var(--vert)"></i>dont gagnantes</span></div>
+      <div class="fbl-note">Seuil utilisé : ROAS vie ≥ <b style="color:var(--texte)">${S ? num(S) : "—"}</b> · ${echap(o.seuilSrc || "pas de seuil connu")} · ventes Meta et Pinterest attribuées${bid === "saintmuse" ? " par Triple Whale" : " (notre suivi)"}.</div>`);
   }
   // ── 4. qui porte le compte ──
   const coul = ["#3b342b", "#6f675a", "#a39a89", "#cfc7b8"], txt = ["#fff", "#fff", "#fff", "#4a4337"];
@@ -3550,13 +3554,16 @@ function fblHtml(bid, opts) {
     (PA.length ? `<div class="fbl-paris">${PA.slice().sort((x, y) => String(y.date || "").localeCompare(String(x.date || ""))).map(p => {
       const L = (p.ads || []).map(n => o.parCle[fblCle(n)] || null), n = L.length, g = L.filter(c => c && c.st === "g").length;
       const age = p.date ? fblJours(auj, p.date) : 0;
-      const st = g ? ["ok", g + " sur " + n + " gagne"]
+      // 09/12 (Analyse Ads) : aucune pub du pari n'a encore dépensé chez Triple Whale → « pas encore lancé » ; les 4 autres
+      // statuts ne comptent qu'à partir de la 1re dépense (sinon une pub validée mais pas lancée passerait « pas servi »)
+      const st = !L.some(c => c) ? ["att", "pas encore lancé"]
+        : g ? ["ok", g + " sur " + n + " gagne"]
         : n && L.every(c => c && c.sp >= FBL_MIN && c.st === "p") ? ["ko", "perdu"]
         : age >= 14 && L.every(c => !c || c.sp < FBL_MIN) ? ["att", "pas servi"] : ["att", "pas assez de données"];
       return `<div class="fbl-pari"><div class="t"><span class="bt">${echap(p.batch || "")}${p.date ? " · " + ddmm(p.date) : ""} · ${n} créa${n > 1 ? "s" : ""}</span><span class="fbl-st ${st[0]}">${st[1]}</span></div>
         <div class="q">${echap(p.pari || "")}</div>${p.lecon ? `<div class="r" title="${echap(p.lecon)}">${echap(p.lecon)}</div>` : ""}</div>`; }).join("")}</div>`
       : fblVide("Pas encore de pari écrit pour " + echap(o.prod || nomB) + " : Créa Strat en ajoute un à chaque batch validé."))
-    + (EA ? `<div class="fbl-att"><b>${EA.nombre}</b><span>créa${EA.nombre > 1 ? "s" : ""} validée${EA.nombre > 1 ? "s" : ""} attend${EA.nombre > 1 ? "ent" : ""} d'être lancée${EA.nombre > 1 ? "s" : ""}${EA.detail ? ` (${echap(EA.detail)})` : ""}</span></div>` : ""));
+    + (EA ? `<div class="fbl-att"><b>${EA.nombre}</b><span>créa${EA.nombre > 1 ? "s" : ""} validée${EA.nombre > 1 ? "s" : ""} attend${EA.nombre > 1 ? "ent" : ""} d'être lancée${EA.nombre > 1 ? "s" : ""}${EA.detail ? `<small>${echap(EA.detail)}</small>` : ""}</span></div>` : ""));
   // ── 7. à qui Meta montre nos pubs ──
   if (!o.aud.length) h += sec("À qui Meta montre nos pubs", "", fblVide(bid === "saintmuse" ? "Pas de lecture Meta par âge pour les campagnes en ligne de " + echap(o.prod) + "." : "Pas encore de lecture Meta par âge pour " + echap(nomB) + "."));
   else {
