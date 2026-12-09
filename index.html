@@ -756,7 +756,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v85";
+const VERSION = "v86";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -3508,7 +3508,7 @@ function fblHtml(bid, opts) {
           <div class="fbl-mv">${z.n}</div><div class="fbl-col"><div class="fbl-tot" style="height:${(z.n / max * 100).toFixed(1)}%">${z.n ? `<div class="fbl-win" style="height:${(z.g / z.n * 100).toFixed(1)}%"></div>` : ""}</div></div>
           <div class="fbl-mg">${z.g}</div><div class="fbl-ml">${libM(k)}</div></div>`; }).join("")}</div>
       <div class="fbl-leg"><span><i style="background:var(--tres-doux)"></i>créas lancées dans le mois</span><span><i style="background:var(--vert)"></i>dont gagnantes</span></div>
-      <div class="fbl-note">Seuil utilisé : ROAS vie ≥ <b style="color:var(--texte)">${S ? num(S) : "—"}</b> · ${echap(o.seuilSrc || "pas de seuil connu")} · ventes Meta et Pinterest attribuées${bid === "saintmuse" ? " par Triple Whale" : " (notre suivi)"}.</div>`);
+      <div class="fbl-note">Seuil utilisé : ROAS vie ≥ <b style="color:var(--texte)">${S ? S.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : "—"}</b> · ${echap(o.seuilSrc || "pas de seuil connu")} · ventes Meta et Pinterest attribuées${bid === "saintmuse" ? " par Triple Whale" : " (notre suivi)"}.</div>`);
   }
   // ── 4. qui porte le compte ──
   const coul = ["#3b342b", "#6f675a", "#a39a89", "#cfc7b8"], txt = ["#fff", "#fff", "#fff", "#4a4337"];
