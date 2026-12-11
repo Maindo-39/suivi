@@ -640,6 +640,7 @@
   </div></nav>
   <div id="alerte-remb"></div>
 
+  <div id="spa"></div>
   <div class="hero" id="hero">
     <div class="verdict" id="verdict"></div>
     <div class="profit" id="profit"></div>
@@ -757,7 +758,7 @@
 // ⚠️ Version affichée en pied de page. Bumper ICI et dans sw.js (const CACHE)
 // dans le MÊME commit. L'app vérifie auprès du service worker : s'il tourne
 // avec un autre cache, l'écart s'affiche à côté (ex. « v41 · sw v40 »).
-const VERSION = "v87";
+const VERSION = "v88";
 const DEPOT = "Maindo-39/mdjmotion";
 const CHEMIN = "data/data.enc";
 const ITER = 600000;
@@ -933,6 +934,7 @@ function rendre() {
   // le matin à Bangkok elle est encore vide, et « juste à l'équilibre » sur des zéros trompe.
   const tt = toutesLesDates(), encours = dates.length === 1 && dates[0] === tt[tt.length - 1];
 
+  { const sa = $("#spa"); if (sa) sa.innerHTML = spAlerteHtml(dates); }   // 11/12 : Triple Whale décroché de Meta
   $("#hero").className = "hero " + (encours ? "encours" : c);
   $("#verdict").textContent = encours ? "AUJOURD'HUI · EN COURS"
     : c === "ok" ? "RENTABLE" : c === "moyen" ? "JUSTE À L'ÉQUILIBRE" : "PAS RENTABLE";
@@ -3642,6 +3644,38 @@ function tipHtml(dates) {
   return `<div class="tip-l"><span class="tip-t">Pourboires</span><span class="tip-d">${lib}</span>`
     + `<b class="tip-v">${usd(tot)}</b><span class="tip-n">${note}</span>${det ? `<div class="tip-j">${det}</div>` : ""}</div>`;
 }
+
+/* ═══ 11/12 — Garde-fou dépense Meta (Triple Whale décroché) ═══
+   Le robot compare chaque jour la dépense Meta de Triple Whale à la dépense Meta lue directement par le Mac
+   (pub_pays). Si TW est plus bas, il remplace la dépense du jour par celle de Meta et pose D.spalerte =
+   {j: {jour: {tw, meta, pin, avant, encours}}, lu}. Ici : le bandeau qui le dit, pour les dates affichées.
+   opts.pubs : la page montre des chiffres PAR campagne / pub (Triple Whale), eux ne sont pas corrigés. */
+function spaStyle() {
+  if (document.getElementById("spa-style")) return;
+  const st = document.createElement("style"); st.id = "spa-style";
+  st.textContent = `
+  .spa{border:1.5px solid rgba(226,128,34,.55);background:rgba(226,128,34,.11);border-radius:14px;padding:11px 14px;
+    margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--texte)}
+  .spa .spa-t{font-weight:800;font-size:14px;margin-bottom:3px}
+  .spa .spa-j{font-variant-numeric:tabular-nums}
+  .spa small{display:block;color:var(--doux);font-size:12px;margin-top:4px}`;
+  document.head.appendChild(st);
+}
+function spAlerteHtml(dates, opts) {
+  const A = (typeof D !== "undefined" && D && D.spalerte && D.spalerte.j) || null; if (!A) return "";
+  const ds = (dates || []).filter(d => A[d]).sort(); if (!ds.length) return "";
+  spaStyle();
+  const jj = d => d.slice(8, 10) + "/" + d.slice(5, 7);
+  const usd = n => "$" + (+n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let lu = "";
+  try { if (D.spalerte.lu) lu = " (lue par le Mac à " + new Date(D.spalerte.lu).toLocaleTimeString("fr-FR",
+    { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" }) + ", heure de Bangkok)"; } catch (e) {}
+  const lignes = ds.map(d => `<div class="spa-j">Le ${jj(d)}${A[d].encours ? " (en cours)" : ""} : <b>${usd(A[d].tw)}</b> chez Triple Whale, <b>${usd(A[d].meta)}</b> chez Meta.</div>`).join("");
+  return `<div class="spa"><div class="spa-t">⚠️ Triple Whale ne reçoit plus toute la dépense Meta</div>${lignes}`
+    + `<small>La dépense et le ROAS de ${ds.length > 1 ? "ces jours" : "ce jour"} sont calculés avec la dépense Meta directe${lu}.`
+    + (opts && opts.pubs ? " Les chiffres par campagne et par pub viennent de Triple Whale : ils sont incomplets tant que Meta n'est pas reconnecté." : "")
+    + `</small></div>`;
+}
 /* >>> BOUTIQUES CALCUL */
 /* 26/11 (retour propriétaire : « je veux un calendrier, cliquer un jour et voir ce que j'ai fait
    ce jour-là, en tout puis par boutique ») : la vue All = un CALENDRIER du mois (lundi en
@@ -4002,7 +4036,7 @@ async function GR_HEURES_CHARGER(bid, d) {
 }
 function rendreAdsPer() {
   const w = $("#ads-per"); if (!w || !D) return;
-  w.innerHTML = `<div class="ads-per-lib">Triple Free <span>· ${echap(perLib(ADP))}</span></div>${perBarre(ADP)}`;
+  w.innerHTML = `<div class="ads-per-lib">Triple Free <span>· ${echap(perLib(ADP))}</span></div>${perBarre(ADP)}${spAlerteHtml(perDates(ADP), { pubs: 1 })}`;
   perBrancher(w, ADP, rendre);
 }
 function rendreCaisseM() { caisseRendre($("#cs-wrap"), rendreCaisseM); }
@@ -4732,7 +4766,7 @@ function organiserPages() {
   if (!pc || !pa) return;
   const sec = id => { const e = $("#" + id); return e ? e.closest("section") : null; };
   // 23/11 : « Toutes les boutiques » juste sous les tuiles — une section, pas un onglet de plus
-  [$("#alerte-remb"), $("#hero"), document.querySelector(".tuiles"), sec("bq"),
+  [$("#alerte-remb"), $("#spa"), $("#hero"), document.querySelector(".tuiles"), sec("bq"),
    sec("graph"), sec("cal"), sec("detail"), sec("remb"), sec("abos")].forEach(el => { if (el) pc.appendChild(el); });
   [sec("cal2"), sec("meta"), sec("ads"), sec("pays"), sec("produits")].forEach(el => { if (el) pa.appendChild(el); });
   // 30/11 : plus de calendrier toujours affiché dans Ads → les boutons de période (+ 📅 en pop-up) en haut
